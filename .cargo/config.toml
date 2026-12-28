@@ -1,3 +1,7 @@
 # Şifreleme kütüphanesi programın içine gömülür; sistemdeki kopyaya bağlanılmaz.
 [env]
 AWS_LC_SYS_STATIC = "1"
+
+# Visual C++ çalışma zamanı programın içine gömülür; temiz bir Windows'ta ek kurulum gerekmez.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

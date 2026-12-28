@@ -68,6 +68,12 @@ jobs:
           Copy-Item target/release/gedik.exe, target/release/gedik-tray.exe, assets/windows/install.cmd, README.md, LICENSE package
           Copy-Item windivert/WinDivert.dll, windivert/WinDivert64.sys, windivert/WinDivert-LICENSE.txt package
           Copy-Item windivert/WinDivert.dll, windivert/WinDivert64.sys target/release/examples
+      - name: Check that a clean Windows can start the programs
+        run: |
+          foreach ($program in 'gedik.exe', 'gedik-tray.exe') {
+            $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$PWD/package/$program"))
+            if ($text -match '(?i)vcruntime\d+\.dll|msvcp\d+\.dll|api-ms-win-crt') { throw "$program ek dosya istiyor: $($Matches[0])" }
+          }
       - run: ./tests/windows/smoke.ps1 -Package package -Dropper target/release/examples/drop_packets.exe
       - uses: actions/upload-artifact@v4
         with:
