@@ -49,10 +49,7 @@ pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_enterNetwork<'a>(
 
 /// Gedik üzerinden açılan alan adı sayısını verir; şifreli DNS'e ulaşılamıyorsa -1 döner.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_status(
-    _: EnvUnowned,
-    _: JClass,
-) -> jlong {
+pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_status(_: EnvUnowned, _: JClass) -> jlong {
     service::status()
 }
 
