@@ -1,14 +1,10 @@
 //! Terminal komutları.
 
 use crate::app::App;
-use crate::daemon::{self, DaemonConfig};
 use crate::domain::StatusReport;
-use crate::install::Installer;
-use crate::tray;
+use crate::platform;
 use clap::{Parser, Subcommand};
 use std::io::{self, Write};
-use std::path::PathBuf;
-use tokio::signal::unix::{SignalKind, signal};
 
 /// Terminale bir satır yazar; okuyan taraf çıktıyı erken kapattıysa sessizce sürer.
 macro_rules! say {
@@ -29,9 +25,9 @@ pub struct Cli {
 /// Kullanılabilen komutlar.
 #[derive(Subcommand)]
 enum Command {
-    /// Gedik'i kurar veya günceller (sudo ister)
-    Install,
-    /// Gedik'i ve ayarlarını siler (sudo ister)
+    /// Gedik'i kurar veya günceller (yönetici izni ister)
+    Install(platform::InstallArguments),
+    /// Gedik'i ve ayarlarını siler (yönetici izni ister)
     Uninstall,
     /// Açar
     On,
@@ -53,16 +49,9 @@ enum Command {
         #[arg(long, hide = true)]
         autostart: bool,
     },
-    /// Arka plan servisi; systemd başlatır
+    /// Arka plan servisi; işletim sistemi başlatır
     #[command(hide = true)]
-    Daemon {
-        /// İstek gönderebilen kullanıcının numarası
-        #[arg(long)]
-        owner: u32,
-        /// `nft` programının yolu
-        #[arg(long)]
-        nft: PathBuf,
-    },
+    Daemon(platform::ServiceArguments),
 }
 
 /// Dokunulmayan site komutları.
@@ -83,17 +72,27 @@ enum ExcludeCommand {
 }
 
 /// Komutu çalıştırır.
-pub async fn run(cli: Cli) -> io::Result<()> {
+pub fn run(cli: Cli) -> io::Result<()> {
     let app = App::installed();
     match cli.command {
-        Command::Install => {
-            Installer::system().install()?;
+        Command::Install(arguments) => {
+            platform::install(arguments)?;
             say!("Gedik kuruldu. Uygulama menüsünden \"Gedik\"i aç ya da `gedik tray` yaz.");
         }
         Command::Uninstall => {
-            Installer::system().uninstall()?;
+            platform::uninstall()?;
             say!("Gedik kaldırıldı.");
         }
+        Command::Tray { autostart } => platform::run_tray(app, autostart)?,
+        Command::Daemon(arguments) => platform::run_service(arguments)?,
+        command => tokio::runtime::Runtime::new()?.block_on(run_app_command(&app, command))?,
+    }
+    Ok(())
+}
+
+/// Çalışan servisle konuşan komutu çalıştırır.
+async fn run_app_command(app: &App, command: Command) -> io::Result<()> {
+    match command {
         Command::On => {
             app.turn_on().await?;
             print_report(app.refresh().await?.as_ref());
@@ -108,11 +107,8 @@ pub async fn run(cli: Cli) -> io::Result<()> {
             Some(result) => say!("{site}: {}", result.text()),
             None => print_report(None),
         },
-        Command::Exclude(command) => run_exclude_command(&app, command).await?,
-        Command::Tray { autostart } => tray::run(app, autostart).await?,
-        Command::Daemon { owner, nft } => {
-            daemon::run(DaemonConfig::installed(owner, nft), termination()?).await?;
-        }
+        Command::Exclude(command) => run_exclude_command(app, command).await?,
+        Command::Install(_) | Command::Uninstall | Command::Tray { .. } | Command::Daemon(_) => {}
     }
     Ok(())
 }
@@ -140,16 +136,4 @@ async fn run_exclude_command(app: &App, command: ExcludeCommand) -> io::Result<(
 /// Durumu terminale yazar.
 fn print_report(report: Option<&StatusReport>) {
     say!("{}", report.map_or_else(|| "Kapalı".to_owned(), StatusReport::text));
-}
-
-/// Servise kapanma sinyali gelince tamamlanan bekleyişi verir.
-fn termination() -> io::Result<impl Future<Output = ()>> {
-    let mut terminate = signal(SignalKind::terminate())?;
-    let mut interrupt = signal(SignalKind::interrupt())?;
-    Ok(async move {
-        tokio::select! {
-            _ = terminate.recv() => {}
-            _ = interrupt.recv() => {}
-        }
-    })
 }

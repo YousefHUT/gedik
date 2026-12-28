@@ -1,11 +1,12 @@
 //! DNS, aktarıcı ve ağ kurallarını birlikte yöneten çekirdek.
 
 use super::config::DaemonConfig;
+use super::config::NetworkReader;
 use super::network::Network;
 use crate::control::Reply;
 use crate::dns::{Forwarder, SecureLookup};
 use crate::domain::{ServiceState, SiteList, SiteTest, StatusReport};
-use crate::firewall::{NftRedirector, Redirects, TrafficRedirector};
+use crate::firewall::{Redirects, TrafficRedirector};
 use crate::net;
 use crate::relay::{ProbeTarget, Relay, RelayContext, StrategyMemory, probe_all};
 use crate::resolver::DohResolver;
@@ -13,7 +14,6 @@ use crate::store::{FileSiteStore, SiteStore};
 use crate::strategy::{self, DIRECT};
 use std::io;
 use std::net::SocketAddr;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 use tokio_rustls::TlsConnector;
 
@@ -42,19 +42,20 @@ pub struct Engine {
     forwarders: Vec<Forwarder>,
     /// En son görülen ağ.
     network: Option<Network>,
-    /// DNS sunucularının okunduğu dosyalar.
-    resolv_confs: Vec<PathBuf>,
+    /// Ağ bilgisinin kaynağı.
+    read_network: NetworkReader,
 }
 
 impl Engine {
     /// Parçaları kurar ve aktarıcıyı dinlemeye başlatır; ağ kurallarına henüz dokunmaz.
-    pub async fn start(config: &DaemonConfig) -> io::Result<Self> {
-        let exclusion_store = Box::new(FileSiteStore::new(config.exclusions_path.clone()));
+    ///
+    /// Hazır olunca çağrılacak işlevi de geri verir.
+    pub async fn start(config: DaemonConfig) -> io::Result<(Self, Box<dyn Fn() + Send + Sync>)> {
+        let exclusion_store = Box::new(FileSiteStore::new(config.exclusions_path));
         let exclusions = Arc::new(RwLock::new(exclusion_store.load()?));
         let memory = Arc::new(StrategyMemory::default());
-        let redirector: Arc<dyn TrafficRedirector> =
-            Arc::new(NftRedirector::new(config.nft.clone()));
-        let resolver = Arc::new(DohResolver::new(config.doh_servers.clone(), config.roots.clone()));
+        let redirector = config.redirector;
+        let resolver = Arc::new(DohResolver::new(config.doh_servers, config.roots.clone()));
         let lookup = Arc::new(SecureLookup::new(exclusions.clone(), resolver));
         let relay = Relay::start(RelayContext {
             exclusions: exclusions.clone(),
@@ -64,19 +65,20 @@ impl Engine {
             redirector: redirector.clone(),
         })
         .await?;
-        Ok(Self {
-            connector: TlsConnector::from(Arc::new(net::tls_config(config.roots.clone()))),
+        let engine = Self {
+            connector: TlsConnector::from(Arc::new(net::tls_config(config.roots))),
             state: Arc::new(Mutex::new(ServiceState::Checking)),
             forwarders: Vec::new(),
             network: None,
-            resolv_confs: config.resolv_confs.clone(),
+            read_network: config.read_network,
             exclusions,
             memory,
             redirector,
             lookup,
             exclusion_store,
             relay,
-        })
+        };
+        Ok((engine, config.on_ready))
     }
 
     /// Ağ kurallarının yöneticisi.
@@ -95,7 +97,7 @@ impl Engine {
 
     /// Ağ değiştiyse dinleyicileri ve kuralları yeniler; değiştiyse `true` döner.
     pub async fn follow_network(&mut self) -> io::Result<bool> {
-        let network = Network::read(&self.resolv_confs);
+        let network = (self.read_network)();
         if self.network.as_ref() == Some(&network) {
             return Ok(false);
         }

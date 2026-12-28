@@ -1,16 +1,9 @@
 //! Masaüstü pencereleri ve bildirimleri.
 
+use super::paths::ICON;
+use crate::tray::Dialogs;
 use async_trait::async_trait;
 use tokio::process::Command;
-
-/// Kullanıcıya soru soran ve bildirim gösteren bileşen.
-#[async_trait]
-pub trait Dialogs: Send + Sync {
-    /// Evet/hayır sorar.
-    async fn confirm(&self, question: &str) -> bool;
-    /// Bildirim gösterir.
-    async fn notify(&self, text: &str);
-}
 
 /// `kdialog`, yoksa `zenity` kullanan pencereler.
 pub struct DesktopDialogs;
@@ -39,7 +32,7 @@ impl Dialogs for DesktopDialogs {
 
     /// Masaüstü bildirimi gönderir.
     async fn notify(&self, text: &str) {
-        let arguments = ["--app-name=Gedik", "--icon", crate::paths::ICON, "Gedik", text];
+        let arguments = ["--app-name=Gedik", "--icon", ICON, "Gedik", text];
         if Command::new("notify-send").args(arguments).status().await.is_err() {
             eprintln!("{text}");
         }

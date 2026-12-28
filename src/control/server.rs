@@ -2,14 +2,12 @@
 
 use super::{Reply, Request};
 use crate::domain::StatusReport;
-use std::fs::Permissions;
+use crate::platform::channel::{Listener, Stream};
 use std::io;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{sleep, timeout};
 
@@ -35,32 +33,26 @@ pub async fn serve(
     report: impl Fn() -> StatusReport + Send + Sync + 'static,
     jobs: mpsc::Sender<Job>,
 ) -> io::Result<()> {
-    if let Err(error) = std::fs::remove_file(path)
-        && error.kind() != io::ErrorKind::NotFound
-    {
-        return Err(error);
-    }
-    let listener = UnixListener::bind(path)?;
-    std::fs::set_permissions(path, Permissions::from_mode(0o666))?;
+    let listener = Listener::bind(path, owner)?;
+    let authorizer = listener.authorizer();
     let report = Arc::new(report);
     loop {
-        let Ok((client, _)) = listener.accept().await else {
+        let Ok(mut client) = listener.accept().await else {
             sleep(Duration::from_millis(100)).await;
             continue;
         };
-        let allowed = client.peer_cred().is_ok_and(|peer| [0, owner].contains(&peer.uid()));
-        if allowed {
-            let (report, jobs) = (report.clone(), jobs.clone());
-            tokio::spawn(async move {
+        let (authorizer, report, jobs) = (authorizer.clone(), report.clone(), jobs.clone());
+        tokio::spawn(async move {
+            if authorizer.allows(&mut client).await {
                 let _ = answer(client, report.as_ref(), &jobs).await;
-            });
-        }
+            }
+        });
     }
 }
 
 /// Tek bir isteği okur ve cevaplar.
 async fn answer(
-    mut client: UnixStream,
+    mut client: Stream,
     report: &(impl Fn() -> StatusReport + Sync),
     jobs: &mpsc::Sender<Job>,
 ) -> io::Result<()> {
@@ -78,8 +70,8 @@ async fn answer(
     client.write_all(&serde_json::to_vec(&answer)?).await
 }
 
-/// Soket konuşmasının testleri.
-#[cfg(test)]
+/// Kanal konuşmasının testleri.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use crate::control::request;

@@ -1,6 +1,6 @@
 //! Kurulumun yazdığı sistem dosyaları.
 
-use crate::paths::ICON;
+use super::paths::ICON;
 use nix::unistd::User;
 use std::path::Path;
 
@@ -29,13 +29,13 @@ pub struct SystemFile {
 
 /// Dosyaları kuran kullanıcıya göre doldurur.
 pub fn system_files(user: &User, nft: &Path) -> [SystemFile; 5] {
-    let unit = include_str!("../../assets/system/gedik.service")
+    let unit = include_str!("../../../assets/system/gedik.service")
         .replace("@OWNER@", &user.uid.to_string())
         .replace("@NFT@", &nft.to_string_lossy());
-    let rules = include_str!("../../assets/system/49-gedik.rules").replace("@USER@", &user.name);
-    let menu = include_str!("../../assets/system/gedik.desktop").replace("@ICON@", ICON);
-    let session = include_str!("../../assets/system/gedik-tray.desktop").replace("@ICON@", ICON);
-    let icon = include_str!("../../assets/gedik.svg").to_owned();
+    let rules = include_str!("../../../assets/system/49-gedik.rules").replace("@USER@", &user.name);
+    let menu = include_str!("../../../assets/system/gedik.desktop").replace("@ICON@", ICON);
+    let session = include_str!("../../../assets/system/gedik-tray.desktop").replace("@ICON@", ICON);
+    let icon = include_str!("../../../assets/gedik.svg").to_owned();
     let contents = [unit, rules, menu, session, icon];
     let mut contents = contents.into_iter();
     PATHS.map(|path| SystemFile { path, content: contents.next().unwrap_or_default() })

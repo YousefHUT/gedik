@@ -1,6 +1,6 @@
 //! `nft` komutuyla çalışan ağ kuralları.
 
-use super::{Redirects, TrafficRedirector};
+use crate::firewall::{Redirects, TrafficRedirector};
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::fmt::Write as _;

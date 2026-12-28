@@ -13,8 +13,6 @@ pub enum Look {
     Trouble,
 }
 
-/// Panelde kullanılabilecek piksel boyları.
-const SIZES: [u8; 5] = [16, 22, 32, 44, 64];
 /// Çizim alanının kenarı.
 const CANVAS: f32 = 256.0;
 /// Halkanın merkezi.
@@ -47,38 +45,26 @@ const TURQUOISE: [u8; 3] = [0x22, 0xbf, 0xae];
 /// Sorun hâlindeki çizgi rengi.
 const AMBER: [u8; 3] = [0xf2, 0xb6, 0x32];
 
-/// Simgeyi bütün boylarda çizer.
-pub fn render_all(look: Look) -> Vec<ksni::Icon> {
-    SIZES
-        .iter()
-        .map(|size| ksni::Icon {
-            width: i32::from(*size),
-            height: i32::from(*size),
-            data: render(look, *size),
-        })
-        .collect()
-}
-
-/// Simgeyi verilen boyda ARGB baytları olarak çizer.
-fn render(look: Look, size: u8) -> Vec<u8> {
+/// Simgeyi verilen boyda, satır satır RGBA pikselleri olarak çizer.
+pub fn render(look: Look, size: u8) -> Vec<[u8; 4]> {
     let step = CANVAS / f32::from(size) / f32::from(SAMPLES);
     let position = |pixel: u8, sample: u8| {
         (f32::from(pixel) * f32::from(SAMPLES) + f32::from(sample) + 0.5) * step
     };
-    let mut data = Vec::with_capacity(usize::from(size) * usize::from(size) * 4);
+    let mut data = Vec::with_capacity(usize::from(size) * usize::from(size));
     for y in 0..size {
         for x in 0..size {
             let colors: Vec<_> = (0..SAMPLES)
                 .flat_map(|row| (0..SAMPLES).map(move |column| (row, column)))
                 .filter_map(|(row, column)| color_at(look, position(x, column), position(y, row)))
                 .collect();
-            data.extend(blend(&colors));
+            data.push(blend(&colors));
         }
     }
     data
 }
 
-/// Örnek renkleri tek bir ARGB pikselinde birleştirir.
+/// Örnek renkleri tek bir RGBA pikselinde birleştirir.
 fn blend(colors: &[[u8; 3]]) -> [u8; 4] {
     let total = u32::from(SAMPLES) * u32::from(SAMPLES);
     let count = u32::try_from(colors.len()).unwrap_or(total);
@@ -87,7 +73,7 @@ fn blend(colors: &[[u8; 3]]) -> [u8; 4] {
         u8::try_from(sum / count.max(1)).unwrap_or(u8::MAX)
     };
     let alpha = u8::try_from(count * 255 / total).unwrap_or(u8::MAX);
-    [alpha, average(0), average(1), average(2)]
+    [average(0), average(1), average(2), alpha]
 }
 
 /// Noktadaki rengi verir; zeminin dışındaysa `None` döner.
@@ -123,20 +109,21 @@ mod tests {
     /// Üç hâl birbirinden farklı görünmeli, boyutlar doğru olmalı.
     #[test]
     fn looks_differ_and_sizes_match() {
-        let [closed, open, trouble] = [Look::Closed, Look::Open, Look::Trouble].map(render_all);
-        for ((a, b), c) in closed.iter().zip(&open).zip(&trouble) {
-            assert_eq!(a.data.len(), usize::try_from(a.width * a.height * 4).unwrap());
-            assert!(a.data != b.data && b.data != c.data && a.data != c.data);
+        for size in [16, 22, 64] {
+            let [closed, open, trouble] =
+                [Look::Closed, Look::Open, Look::Trouble].map(|look| render(look, size));
+            assert_eq!(closed.len(), usize::from(size) * usize::from(size));
+            assert!(closed != open && open != trouble && closed != trouble);
         }
     }
 
     /// Köşeler saydam, ortadan çıkan çizgi doğru renkte olmalı.
     #[test]
     fn draws_expected_colors() {
-        let pixel = |look, x: usize, y: usize| render(look, 64)[(y * 64 + x) * 4..][..4].to_vec();
-        assert_eq!(pixel(Look::Open, 0, 0)[0], 0);
-        assert_eq!(pixel(Look::Open, 40, 32)[1..], TURQUOISE);
-        assert_eq!(pixel(Look::Trouble, 40, 32)[1..], AMBER);
-        assert_eq!(pixel(Look::Closed, 40, 32)[1..], INK);
+        let pixel = |look, x: usize, y: usize| render(look, 64)[y * 64 + x];
+        assert_eq!(pixel(Look::Open, 0, 0)[3], 0);
+        assert_eq!(pixel(Look::Open, 40, 32)[..3], TURQUOISE);
+        assert_eq!(pixel(Look::Trouble, 40, 32)[..3], AMBER);
+        assert_eq!(pixel(Look::Closed, 40, 32)[..3], INK);
     }
 }

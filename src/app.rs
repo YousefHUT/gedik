@@ -1,7 +1,8 @@
 //! Komutların ve tepsinin ortak kullandığı işlemler.
 
-use crate::control::{self, Request, ServiceController, SystemdService};
+use crate::control::{self, Request, ServiceController};
 use crate::domain::{HostName, SiteList, SiteTest, StatusReport};
+use crate::platform::{self, paths};
 use crate::store::{FileFlag, FileSiteStore, SiteStore};
 use std::io;
 use std::path::PathBuf;
@@ -16,18 +17,18 @@ pub struct App {
     service: Arc<dyn ServiceController>,
     /// Oturumla birlikte açılma ayarı.
     autostart: Arc<FileFlag>,
-    /// Servisin kontrol soketi.
-    socket: PathBuf,
+    /// Servisin kontrol kanalı.
+    endpoint: PathBuf,
 }
 
 impl App {
     /// Kurulu sistemi kullanan uygulamayı kurar.
     pub fn installed() -> Self {
         Self {
-            exclusions: Arc::new(FileSiteStore::new(crate::paths::EXCLUSIONS.into())),
-            service: Arc::new(SystemdService),
-            autostart: Arc::new(FileFlag::new(crate::paths::AUTOSTART.into())),
-            socket: crate::paths::SOCKET.into(),
+            exclusions: Arc::new(FileSiteStore::new(paths::exclusions())),
+            service: platform::service(),
+            autostart: Arc::new(FileFlag::new(paths::autostart())),
+            endpoint: paths::endpoint(),
         }
     }
 
@@ -43,20 +44,20 @@ impl App {
 
     /// Son bilinen durumu verir; servis kapalıysa `None` döner.
     pub async fn status(&self) -> io::Result<Option<StatusReport>> {
-        let reply = control::request(&self.socket, Request::Status).await?;
+        let reply = control::request(&self.endpoint, Request::Status).await?;
         Ok(reply.map(|reply| reply.status))
     }
 
     /// Şifreli DNS'i yeniden denetir; servis kapalıysa `None` döner.
     pub async fn refresh(&self) -> io::Result<Option<StatusReport>> {
-        let reply = control::request(&self.socket, Request::Refresh).await?;
+        let reply = control::request(&self.endpoint, Request::Refresh).await?;
         Ok(reply.map(|reply| reply.status))
     }
 
     /// Siteye bağlanmayı denetir; servis kapalıysa `None` döner.
     pub async fn test_site(&self, text: &str) -> io::Result<Option<SiteTest>> {
         let host = HostName::parse(text).map_err(io::Error::other)?;
-        let reply = control::request(&self.socket, Request::Test(host.to_string())).await?;
+        let reply = control::request(&self.endpoint, Request::Test(host.to_string())).await?;
         Ok(reply.and_then(|reply| reply.test))
     }
 
@@ -110,9 +111,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let app = App {
             exclusions: Arc::new(FileSiteStore::new(dir.path().join("exclusions.txt"))),
-            service: Arc::new(SystemdService),
+            service: platform::service(),
             autostart: Arc::new(FileFlag::new(dir.path().join("autostart"))),
-            socket: dir.path().join("control.sock"),
+            endpoint: dir.path().join("control.sock"),
         };
         assert!(app.exclude("https://www.example.com/x").await.unwrap());
         assert!(!app.exclude("example.com").await.unwrap());

@@ -47,7 +47,7 @@ impl SiteStore for FileSiteStore {
         let text: String = sites.iter().map(|host| format!("{host}\n")).collect();
         std::fs::write(&self.path, text).map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => {
-                io::Error::other("Gedik kurulu değil; önce `sudo ./gedik install` çalıştır")
+                io::Error::other("Gedik kurulu değil; önce `gedik install` çalıştır")
             }
             _ => error,
         })

@@ -3,7 +3,6 @@
 mod config;
 mod engine;
 mod network;
-mod readiness;
 
 use crate::control::{self, Job, Request};
 use crate::domain::ServiceState;
@@ -13,7 +12,8 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep};
 
-pub use config::DaemonConfig;
+pub use config::{DaemonConfig, NetworkReader};
+pub use network::Network;
 
 /// Ağ değişikliğinin denetlenme aralığı.
 const NETWORK_POLL: Duration = Duration::from_secs(3);
@@ -24,24 +24,30 @@ const TROUBLE_INTERVAL: Duration = Duration::from_secs(15);
 
 /// Servisi `shutdown` tamamlanana kadar çalıştırır, çıkarken ağ kurallarını siler.
 pub async fn run(config: DaemonConfig, shutdown: impl Future<Output = ()>) -> io::Result<()> {
-    let engine = Engine::start(&config).await?;
+    let DaemonConfig { endpoint, owner, .. } = &config;
+    let (endpoint, owner) = (endpoint.clone(), *owner);
+    let (engine, on_ready) = Engine::start(config).await?;
     let redirector = engine.redirector();
     let (sender, receiver) = mpsc::channel(8);
-    let control = control::serve(&config.socket_path, config.owner, engine.reporter(), sender);
+    let control = control::serve(&endpoint, owner, engine.reporter(), sender);
     let result = tokio::select! {
         result = control => result,
-        result = supervise(engine, receiver) => result,
+        result = supervise(engine, receiver, on_ready) => result,
         () = shutdown => Ok(()),
     };
     let cleared = redirector.clear().await;
-    let _ = std::fs::remove_file(&config.socket_path);
+    let _ = std::fs::remove_file(&endpoint);
     result.and(cleared)
 }
 
 /// Ağı izler, istekleri karşılar ve şifreli DNS'i aralıklarla yeniden dener.
-async fn supervise(mut engine: Engine, mut jobs: mpsc::Receiver<Job>) -> io::Result<()> {
+async fn supervise(
+    mut engine: Engine,
+    mut jobs: mpsc::Receiver<Job>,
+    on_ready: Box<dyn Fn() + Send + Sync>,
+) -> io::Result<()> {
     engine.follow_network().await?;
-    readiness::notify();
+    on_ready();
     let mut next_check = Instant::now();
     loop {
         if Instant::now() >= next_check {

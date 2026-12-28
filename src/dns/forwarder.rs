@@ -2,8 +2,9 @@
 
 use super::{SecureLookup, message};
 use crate::net;
+use crate::platform::sockets::{LISTEN_V4, LISTEN_V6};
 use std::io;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -33,11 +34,7 @@ pub struct Forwarder {
 impl Forwarder {
     /// Aynı yerel kapıda UDP ve TCP dinlemeye başlar.
     pub async fn start(upstream: SocketAddr, lookup: Arc<SecureLookup>) -> io::Result<Self> {
-        let local: IpAddr = if upstream.is_ipv4() {
-            Ipv4Addr::LOCALHOST.into()
-        } else {
-            Ipv6Addr::LOCALHOST.into()
-        };
+        let local: IpAddr = if upstream.is_ipv4() { LISTEN_V4.into() } else { LISTEN_V6.into() };
         let (udp, tcp) = bind_pair(local).await?;
         let port = udp.local_addr()?.port();
         let mut tasks = JoinSet::new();

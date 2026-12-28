@@ -6,11 +6,11 @@ use crate::dns::SecureLookup;
 use crate::domain::SiteList;
 use crate::firewall::TrafficRedirector;
 use crate::net;
+use crate::platform::sockets::{self, LISTEN_V4, LISTEN_V6};
 use crate::strategy::{DIRECT, SplitStrategy};
 use crate::tls::ClientHello;
-use nix::sys::socket::{getsockopt, sockopt};
 use std::io;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tokio::io::{AsyncWriteExt, copy_bidirectional_with_sizes};
@@ -54,10 +54,10 @@ impl Relay {
     pub async fn start(context: RelayContext) -> io::Result<Self> {
         let context = Arc::new(context);
         let mut tasks = JoinSet::new();
-        let v4 = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let v4 = TcpListener::bind((LISTEN_V4, 0)).await?;
         let port_v4 = v4.local_addr()?.port();
         tasks.spawn(accept_loop(v4, context.clone()));
-        let port_v6 = match TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).await {
+        let port_v6 = match TcpListener::bind((LISTEN_V6, 0)).await {
             Ok(v6) => {
                 let port = v6.local_addr()?.port();
                 tasks.spawn(accept_loop(v6, context));
@@ -91,26 +91,9 @@ async fn accept_loop(listener: TcpListener, context: Arc<RelayContext>) {
     }
 }
 
-/// Yönlendirilmeden önceki hedef adresi çekirdekten öğrenir.
-fn original_target(client: &TcpStream) -> io::Result<SocketAddr> {
-    let target: SocketAddr = if client.local_addr()?.is_ipv4() {
-        let raw = getsockopt(client, sockopt::OriginalDst)?;
-        let ip = Ipv4Addr::from(u32::from_be(raw.sin_addr.s_addr));
-        SocketAddrV4::new(ip, u16::from_be(raw.sin_port)).into()
-    } else {
-        let raw = getsockopt(client, sockopt::Ip6tOriginalDst)?;
-        let ip = Ipv6Addr::from(raw.sin6_addr.s6_addr);
-        SocketAddrV6::new(ip, u16::from_be(raw.sin6_port), 0, raw.sin6_scope_id).into()
-    };
-    if target == client.local_addr()? {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "bağlantı yönlendirilmemiş"));
-    }
-    Ok(target)
-}
-
 /// Bağlantıyı taşır; site gerektiriyorsa ilk paketi bölerek gönderir.
 async fn serve(mut client: TcpStream, context: &RelayContext) -> io::Result<()> {
-    let target = original_target(&client)?;
+    let target = sockets::original_target(&client).await?;
     client.set_nodelay(true)?;
     let mut received = Vec::new();
     let read = timeout(HELLO_TIMEOUT, read_hello(&mut client, &mut received));

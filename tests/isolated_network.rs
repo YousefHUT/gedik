@@ -4,10 +4,13 @@
 //! ada yanlış adres verir. Güvenlik duvarı `picked.com` adını bütün taşıyan ilk paketi düşürür, `cut.com` adını
 //! taşıyanda bağlantıyı keser.
 
+#![cfg(target_os = "linux")]
+
 use gedik::control::{Request, request};
 use gedik::daemon::{self, DaemonConfig};
 use gedik::dns::message::{self, TYPE_A, TYPE_AAAA};
 use gedik::domain::{ServiceState, SiteTest, StatusReport};
+use gedik::platform::{NftRedirector, read_network};
 use gedik::relay::{ProbeTarget, probe_all};
 use gedik::{net, strategy};
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair};
@@ -378,15 +381,15 @@ async fn scenario(roots: RootCertStore) {
     std::fs::write(dir.path().join("resolv.conf"), "nameserver 192.0.2.1\n").unwrap();
     let socket = dir.path().join("control.sock");
     let exclusions_path = dir.path().join("exclusions.txt");
-    let config = DaemonConfig {
-        exclusions_path: exclusions_path.clone(),
-        socket_path: socket.clone(),
-        owner: 0,
-        nft: "nft".into(),
-        resolv_confs: vec![dir.path().join("resolv.conf")],
-        doh_servers: vec![SECURE_DNS.parse().unwrap()],
-        roots,
-    };
+    let resolv_conf = dir.path().join("resolv.conf");
+    let mut config = DaemonConfig::new(
+        exclusions_path.clone(),
+        socket.clone(),
+        Arc::new(NftRedirector::new("nft".into())),
+        Box::new(move || read_network(std::slice::from_ref(&resolv_conf))),
+    );
+    config.doh_servers = vec![SECURE_DNS.parse().unwrap()];
+    config.roots = roots;
     let (stop, stopped) = oneshot::channel::<()>();
     let service = tokio::spawn(daemon::run(config, async move {
         let _ = stopped.await;

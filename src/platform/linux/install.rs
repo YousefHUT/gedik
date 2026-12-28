@@ -1,9 +1,8 @@
 //! Sisteme kurma ve sistemden kaldırma.
 
-mod files;
-mod requirements;
-
-use files::{SystemFile, system_files};
+use super::files::{SystemFile, system_files};
+use super::{files, paths, requirements};
+use clap::Args;
 use nix::unistd::{Uid, User};
 use std::fs::Permissions;
 use std::io;
@@ -11,8 +10,22 @@ use std::os::unix::fs::{PermissionsExt, chown};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Kurulum ayarları; Linux'ta ek ayar gerekmez.
+#[derive(Args)]
+pub struct InstallArguments {}
+
+/// Gedik'i sisteme kurar veya günceller.
+pub fn install(_: InstallArguments) -> io::Result<()> {
+    Installer { root: "/".into() }.install()
+}
+
+/// Gedik'i sistemden siler.
+pub fn uninstall() -> io::Result<()> {
+    Installer { root: "/".into() }.uninstall()
+}
+
 /// Gedik'i kuran ve kaldıran bileşen.
-pub struct Installer {
+struct Installer {
     /// Dosyaların yazılacağı kök klasör; gerçek kurulumda `/`.
     root: PathBuf,
 }
@@ -26,13 +39,8 @@ struct Target {
 }
 
 impl Installer {
-    /// Gerçek sisteme kuran bileşeni verir.
-    pub fn system() -> Self {
-        Self { root: "/".into() }
-    }
-
     /// Gerekenleri denetler, dosyaları yazar; servis açıksa yeni sürümle yeniden başlatır.
-    pub fn install(&self) -> io::Result<()> {
+    fn install(&self) -> io::Result<()> {
         requirements::require_root()?;
         let target =
             Target { user: requirements::invoking_user()?, nft: requirements::find_nft()? };
@@ -45,7 +53,7 @@ impl Installer {
     }
 
     /// Servisi durdurur ve kurulumun eklediği her şeyi siler.
-    pub fn uninstall(&self) -> io::Result<()> {
+    fn uninstall(&self) -> io::Result<()> {
         requirements::require_root()?;
         if self.at(files::UNIT_PATH).exists() {
             systemctl(&["stop", "gedik.service"])?;
@@ -61,7 +69,7 @@ impl Installer {
 
     /// Program ve sistem dosyalarını yazar.
     fn write_files(&self, target: &Target, program: &[u8]) -> io::Result<()> {
-        write_atomically(&self.at(crate::paths::PROGRAM), program, 0o755)?;
+        write_atomically(&self.at(paths::PROGRAM), program, 0o755)?;
         for SystemFile { path, content } in system_files(&target.user, &target.nft) {
             write_atomically(&self.at(path), content.as_bytes(), 0o644)?;
         }
@@ -70,8 +78,8 @@ impl Installer {
 
     /// Kullanıcının düzenleyebildiği ayar dosyalarını yoksa oluşturur.
     fn create_settings(&self, user: &User) -> io::Result<()> {
-        std::fs::create_dir_all(self.at(crate::paths::SETTINGS_DIR))?;
-        for path in [crate::paths::EXCLUSIONS, crate::paths::AUTOSTART] {
+        std::fs::create_dir_all(self.at(paths::SETTINGS_DIR))?;
+        for path in [paths::EXCLUSIONS, paths::AUTOSTART] {
             let path = self.at(path);
             if !path.exists() {
                 std::fs::write(&path, "")?;
@@ -83,10 +91,10 @@ impl Installer {
 
     /// Kurulan dosyaları ve ayar klasörünü siler.
     fn remove_files(&self) -> io::Result<()> {
-        for path in files::PATHS.into_iter().chain([crate::paths::PROGRAM]) {
+        for path in files::PATHS.into_iter().chain([paths::PROGRAM]) {
             ignore_missing(std::fs::remove_file(self.at(path)))?;
         }
-        ignore_missing(std::fs::remove_dir_all(self.at(crate::paths::SETTINGS_DIR)))
+        ignore_missing(std::fs::remove_dir_all(self.at(paths::SETTINGS_DIR)))
     }
 }
 
@@ -144,9 +152,9 @@ mod tests {
         let target = Target { user: user.clone(), nft: "/usr/bin/nft".into() };
         installer.write_files(&target, b"program").unwrap();
         installer.create_settings(&user).unwrap();
-        std::fs::write(installer.at(crate::paths::EXCLUSIONS), "example.com\n").unwrap();
+        std::fs::write(installer.at(paths::EXCLUSIONS), "example.com\n").unwrap();
         installer.create_settings(&user).unwrap();
-        let kept = std::fs::read_to_string(installer.at(crate::paths::EXCLUSIONS)).unwrap();
+        let kept = std::fs::read_to_string(installer.at(paths::EXCLUSIONS)).unwrap();
         assert_eq!(kept, "example.com\n", "yeniden kurulum listeyi silmemeli");
         assert_eq!(count_files(root.path()), files::PATHS.len() + 3);
 

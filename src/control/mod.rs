@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 pub use client::request;
 pub use server::{Job, serve};
-pub use service::{ServiceController, SystemdService};
+pub use service::ServiceController;
 
 /// Servise gönderilebilen istekler.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

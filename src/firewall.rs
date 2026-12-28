@@ -1,12 +1,8 @@
 //! HTTPS ve DNS trafiğini Gedik'e alan ağ kuralları.
 
-mod nft;
-
 use async_trait::async_trait;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
-
-pub use nft::NftRedirector;
 
 /// Trafiğin hangi yerel kapılara alınacağı.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
