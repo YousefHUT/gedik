@@ -14,11 +14,11 @@ masaüstü aracı. Linux, Windows ve macOS'ta (deneysel) çalışır. Sistem tep
 
 ## Kurulum
 
-| Sistem | Adımlar |
-|---|---|
-| **Linux** | Arşivi aç, `sudo ./gedik install` çalıştır, uygulama menüsünden **Gedik**'i aç |
-| **Windows 10/11** (x86_64) | Zip'i bir klasöre çıkar, `install.cmd`'yi aç, yönetici onayını ver |
-| **macOS 13+** (deneysel) | **Gedik.app**'i aç, yönetici şifresini gir |
+| Sistem | İndir | Adımlar |
+|---|---|---|
+| **Windows 10/11** | [Zip](https://github.com/YousefHUT/gedik/releases/latest/download/gedik-windows-x86_64.zip) | Klasöre çıkar, `install.cmd`'yi aç, yönetici onayını ver |
+| **Linux** | [x86_64](https://github.com/YousefHUT/gedik/releases/latest/download/gedik-linux-x86_64.tar.gz) · [aarch64](https://github.com/YousefHUT/gedik/releases/latest/download/gedik-linux-aarch64.tar.gz) | Arşivi aç, `sudo ./gedik install` çalıştır, uygulama menüsünden **Gedik**'i aç |
+| **macOS 13+** (deneysel) | [Apple Silicon](https://github.com/YousefHUT/gedik/releases/latest/download/gedik-macos-arm64.zip) · [Intel](https://github.com/YousefHUT/gedik/releases/latest/download/gedik-macos-x86_64.zip) | **Gedik.app**'i aç, yönetici şifresini gir |
 
 Güncellemek için aynı adımları yeni sürümle yinele. Kurulumdan sonra açıp kapatmak şifre istemez.
 
@@ -27,7 +27,7 @@ menüdeki **Gedik** kaydı doğrudan açma/kapama yapar.
 
 **Windows:** Paket imzalı değildir, SmartScreen uyarabilir. Trafiği yönlendiren
 [WinDivert](https://github.com/basil00/WinDivert) sürücüsünü bazı antivirüsler şüpheli gösterir. Antivirüsünü kapatma;
-dosyaların özetini yayımlanan `SHA256SUMS.txt` ile karşılaştır.
+indirdiğin dosyanın özetini [SHA256SUMS.txt](https://github.com/YousefHUT/gedik/releases/latest/download/SHA256SUMS.txt) ile karşılaştır.
 
 **macOS:** Uygulama Apple tarafından onaylanmamıştır. İlk açılışta **Sistem Ayarları → Gizlilik ve Güvenlik**
 bölümünden izin vermen gerekir. Bu sürüm yalnızca otomatik testlerle denendi.
