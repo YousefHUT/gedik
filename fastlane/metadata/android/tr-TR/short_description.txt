@@ -1,0 +1,1 @@
+Şifreli DNS ve gereken sitelerde parçalı ilk TLS paketi

@@ -1,0 +1,9 @@
+Gedik resolves names over encrypted DNS. If a site does not answer an ordinary connection, it sends the first TLS packet (ClientHello) in pieces. It needs no site list and decides on its own.
+
+<b>Light:</b> Only DNS queries and connections to sites that do not open directly pass through the app. Everything else, such as video, games and calls, flows directly.
+
+<b>Private:</b> There is no remote server. Encryption stays between your app and the site; Gedik cannot read the content and installs no certificates. No ads, no tracking, and visited names are never written to storage.
+
+<b>Simple:</b> One button and a quick settings tile. No root. You can leave out any app you like.
+
+Gedik uses Android's VPN feature locally on the phone. It does not hide your IP address, and no other VPN can run at the same time. DNS queries go to Cloudflare, Google, Quad9, AdGuard, DNS.SB or OpenDNS. The interface is in Turkish.

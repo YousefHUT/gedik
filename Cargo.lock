@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "gedik"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "bytes",
@@ -921,7 +921,7 @@ dependencies = [
 
 [[package]]
 name = "gedik-android"
-version = "0.1.0"
+version = "0.1.5"
 dependencies = [
  "gedik",
  "jni 0.22.5",

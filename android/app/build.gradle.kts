@@ -20,8 +20,9 @@ android {
         applicationId = "tr.com.yousefhut.gedik"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // Sürüm 1.2.3 için kod 10203 olur.
+        versionCode = 105
+        versionName = "0.1.5"
     }
 
     signingConfigs {

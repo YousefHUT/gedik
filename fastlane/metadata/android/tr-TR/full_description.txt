@@ -1,0 +1,9 @@
+Gedik, sitelerin adresini şifreli DNS'ten alır. Bir site olağan bağlantıya cevap vermiyorsa ilk TLS paketini parçalara ayırarak gönderir. Site listesi istemez, bunu kendiliğinden yapar.
+
+<b>Hafif:</b> Yalnızca DNS soruları ve doğrudan açılmayan sitelerin bağlantıları uygulamadan geçer. Video, oyun ve sesli görüşme gibi kalan trafik doğrudan akar.
+
+<b>Özel:</b> Uzak bir sunucusu yoktur. Şifreleme uygulama ile site arasında kalır; Gedik içeriği okuyamaz ve sertifika kurmaz. Reklam ve izleme içermez, ziyaret edilen adları telefona kaydetmez.
+
+<b>Kolay:</b> Tek düğme ve bir hızlı ayarlar kutucuğu. Root gerekmez. İstediğin uygulamaları dışarıda tutabilirsin.
+
+Gedik, Android'in VPN özelliğini telefonun içinde kullanır. IP adresini gizlemez ve aynı anda başka bir VPN çalışmaz. DNS soruları Cloudflare, Google, Quad9, AdGuard, DNS.SB veya OpenDNS sunucularına gider.

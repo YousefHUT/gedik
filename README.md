@@ -3,7 +3,7 @@
 # Gedik
 
 Sitelerin adresini şifreli DNS'ten alan, bağlantı kurulamayan sitelerde ilk TLS paketini parçalara ayırarak gönderen
-masaüstü aracı. Linux, Windows ve macOS'ta (deneysel) çalışır; Android sürümü geliştiriliyor. Sistem tepsisinden tek tıkla açılıp kapanır; site listesi istemez.
+masaüstü aracı. Linux, Windows, Android ve macOS'ta (deneysel) çalışır. Sistem tepsisinden tek tıkla açılıp kapanır; site listesi istemez.
 
 *Gedik: aralık; dağ geçidi (TDK).*
 
@@ -18,6 +18,7 @@ masaüstü aracı. Linux, Windows ve macOS'ta (deneysel) çalışır; Android s�
 |---|---|---|
 | **Windows 10/11** | [Zip](https://github.com/YousefHUT/gedik/releases/latest/download/gedik-windows-x86_64.zip) | Klasöre çıkar, `install.cmd`'yi aç, yönetici onayını ver |
 | **Linux** | [x86_64](https://github.com/YousefHUT/gedik/releases/latest/download/gedik-linux-x86_64.tar.gz) · [aarch64](https://github.com/YousefHUT/gedik/releases/latest/download/gedik-linux-aarch64.tar.gz) | Arşivi aç, `sudo ./gedik install` çalıştır, uygulama menüsünden **Gedik**'i aç |
+| **Android 10+** | [APK](https://github.com/YousefHUT/gedik/releases/latest/download/gedik-android.apk) | Aç, "bilinmeyen kaynak" iznini ver, halkaya dokun ve VPN iznini onayla |
 | **macOS 13+** (deneysel) | [Apple Silicon](https://github.com/YousefHUT/gedik/releases/latest/download/gedik-macos-arm64.zip) · [Intel](https://github.com/YousefHUT/gedik/releases/latest/download/gedik-macos-x86_64.zip) | **Gedik.app**'i aç, yönetici şifresini gir |
 
 Güncellemek için aynı adımları yeni sürümle yinele. Kurulumdan sonra açıp kapatmak şifre istemez.
@@ -39,6 +40,10 @@ menüdeki **Gedik** kaydı doğrudan açma/kapama yapar.
 **Windows:** Paket imzalı değildir, SmartScreen uyarabilir. Trafiği yönlendiren
 [WinDivert](https://github.com/basil00/WinDivert) sürücüsünü bazı antivirüsler şüpheli gösterir. Antivirüsünü kapatma;
 indirdiğin dosyanın özetini [SHA256SUMS.txt](https://github.com/YousefHUT/gedik/releases/latest/download/SHA256SUMS.txt) ile karşılaştır.
+
+**Android:** Root istemez. Android'in VPN özelliğini telefonun içinde kullanır, uzak sunucuya bağlanmaz; bu yüzden aynı
+anda başka bir VPN çalışmaz. Yalnızca DNS soruları ve doğrudan açılmayan sitelerin bağlantıları uygulamadan geçer. **Özel
+DNS** elle ayarlıysa "Otomatik" yapılmalıdır.
 
 **macOS:** Uygulama Apple tarafından onaylanmamıştır. İlk açılışta **Sistem Ayarları → Gizlilik ve Güvenlik**
 bölümünden izin vermen gerekir. Bu sürüm yalnızca otomatik testlerle denendi.
