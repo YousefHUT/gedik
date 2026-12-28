@@ -1,6 +1,6 @@
 # Maintainer: YousefHUT <73889780+YousefHUT@users.noreply.github.com>
 pkgname=gedik-bin
-pkgver=0.1.2
+pkgver=0.1.3
 pkgrel=1
 pkgdesc='Tray tool that resolves names over HTTPS and splits the first TLS packet when a site does not answer'
 arch=('x86_64' 'aarch64')
@@ -16,8 +16,8 @@ options=('!strip' '!debug')
 install=gedik.install
 source_x86_64=("gedik-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/gedik-linux-x86_64.tar.gz")
 source_aarch64=("gedik-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/gedik-linux-aarch64.tar.gz")
-sha256sums_x86_64=('c030fa6bbc69e5dd2e490e8232cee459961a6fe98c52dd0ff2160127215c382e')
-sha256sums_aarch64=('a3000b5a0f091d791a0459b2e96f52c1a6ada3200bf563abe47e7ba9354cb9af')
+sha256sums_x86_64=('91f9a7a42af26655ae494ded455bcd01a517708f98c9196eb95a5eab7fc8dbd8')
+sha256sums_aarch64=('92be2caee23c85a55683ee391fd2e0a0508861a48089f85bd50f0c6059601faf')
 
 package() {
   install -Dm755 gedik "$pkgdir/usr/bin/gedik"
