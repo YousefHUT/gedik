@@ -22,6 +22,17 @@ masaüstü aracı. Linux, Windows ve macOS'ta (deneysel) çalışır. Sistem tep
 
 Güncellemek için aynı adımları yeni sürümle yinele. Kurulumdan sonra açıp kapatmak şifre istemez.
 
+**Arch Linux:** Paket tarifi depodadır; pacman ile kurulur ve kaldırılır.
+
+```bash
+git clone --depth 1 https://github.com/YousefHUT/gedik
+cd gedik/packaging/aur
+makepkg -si
+sudo gedik install
+```
+
+Güncellemek için klasörde `git pull` ve `makepkg -si`, kaldırmak için `sudo pacman -R gedik-bin` yeterlidir.
+
 **Linux:** systemd, nftables ve polkit gerekir. GNOME'da tepsi simgesi AppIndicator eklentisi ister; eklenti yoksa
 menüdeki **Gedik** kaydı doğrudan açma/kapama yapar.
 

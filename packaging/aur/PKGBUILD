@@ -16,8 +16,8 @@ options=('!strip' '!debug')
 install=gedik.install
 source_x86_64=("gedik-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/gedik-linux-x86_64.tar.gz")
 source_aarch64=("gedik-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/gedik-linux-aarch64.tar.gz")
-sha256sums_x86_64=('SKIP')
-sha256sums_aarch64=('SKIP')
+sha256sums_x86_64=('c030fa6bbc69e5dd2e490e8232cee459961a6fe98c52dd0ff2160127215c382e')
+sha256sums_aarch64=('a3000b5a0f091d791a0459b2e96f52c1a6ada3200bf563abe47e7ba9354cb9af')
 
 package() {
   install -Dm755 gedik "$pkgdir/usr/bin/gedik"
