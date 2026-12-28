@@ -6,6 +6,7 @@ use crate::tray::{Action, Session, Snapshot, TrayView, icon};
 use async_trait::async_trait;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
+use std::sync::Arc;
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tokio::runtime::Runtime;
@@ -139,7 +140,7 @@ impl DesktopTray {
         let ids = [&toggle, &test, &quit].map(|item| item.id().clone());
         let autostart_id = autostart.id().clone();
         let menu_actions = actions.clone();
-        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+        MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
             let action = match ids.iter().position(|id| *id == event.id) {
                 Some(0) => Action::Toggle,
                 Some(1) => Action::Test,
@@ -148,7 +149,7 @@ impl DesktopTray {
                 None => return,
             };
             let _ = menu_actions.send(action);
-        }));
+        })));
         TrayIconEvent::set_event_handler(Some(move |event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,

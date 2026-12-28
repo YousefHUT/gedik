@@ -5,6 +5,7 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,9 +16,9 @@ concurrency:
 
 jobs:
   linux:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup update stable && rustup default stable && rustup component add clippy rustfmt
       - run: sudo apt-get update && sudo apt-get install -y nftables iptables iproute2
       # Ubuntu, kök yetkisiz ağ alanlarını varsayılan olarak kapatır; uçtan uca test bunu ister.
@@ -33,9 +34,9 @@ jobs:
       WINDIVERT_PATH: ${{ github.workspace }}\windivert
       AWS_LC_SYS_PREBUILT_NASM: 1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup update stable && rustup default stable && rustup component add clippy
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -52,9 +53,9 @@ jobs:
       WINDIVERT_PATH: ${{ github.workspace }}\windivert
       AWS_LC_SYS_PREBUILT_NASM: 1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup update stable && rustup default stable && rustup component add clippy
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -75,11 +76,11 @@ jobs:
             if ($text -match '(?i)vcruntime\d+\.dll|msvcp\d+\.dll|api-ms-win-crt') { throw "$program ek dosya istiyor: $($Matches[0])" }
           }
       - run: ./tests/windows/smoke.ps1 -Package package -Dropper target/release/examples/drop_packets.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: gedik-windows-x86_64
           path: package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-screenshots
@@ -87,11 +88,11 @@ jobs:
 
   macos:
     # Apple işlemcili makineler dolu olabildiği için Intel makine kullanılır; paket iki işlemci için de üretilir.
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup update stable && rustup default stable && rustup component add clippy && rustup target add aarch64-apple-darwin
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -104,7 +105,7 @@ jobs:
       - run: ./assets/macos/bundle.sh target/release/gedik package/x86_64
       - run: ./assets/macos/bundle.sh target/aarch64-apple-darwin/release/gedik package/arm64
       - run: ./tests/macos/smoke.sh package/x86_64/Gedik.app
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: gedik-macos
@@ -114,32 +115,32 @@ jobs:
 
   build:
     needs: [linux, windows-check, windows-install, macos]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     strategy:
       matrix:
         include:
-          - { runner: ubuntu-24.04, arch: x86_64 }
-          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+          - { runner: ubuntu-26.04, arch: x86_64 }
+          - { runner: ubuntu-26.04-arm, arch: aarch64 }
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: rustup update stable && rustup default stable
       - run: rustup target add ${{ matrix.arch }}-unknown-linux-musl
       - run: cargo build --release --locked --target ${{ matrix.arch }}-unknown-linux-musl
       - run: tar czf gedik-linux-${{ matrix.arch }}.tar.gz README.md LICENSE -C target/${{ matrix.arch }}-unknown-linux-musl/release gedik
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: gedik-linux-${{ matrix.arch }}
           path: gedik-linux-${{ matrix.arch }}.tar.gz
 
   release:
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
       - name: Collect packages
         run: |
           mkdir dist
@@ -148,6 +149,8 @@ jobs:
           cp gedik-macos/package/arm64/Gedik.zip dist/gedik-macos-arm64.zip
           cp gedik-macos/package/x86_64/Gedik.zip dist/gedik-macos-x86_64.zip
           cd dist && sha256sum * > SHA256SUMS.txt
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Gedik $GITHUB_REF_NAME" --generate-notes
+      # Elle başlatılan çalışmalarda paketler yalnızca denenir, sürüm yayımlanmaz.
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Gedik $GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
