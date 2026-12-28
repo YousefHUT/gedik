@@ -1,6 +1,6 @@
 # Gedik: Windows ve macOS taşıma tasarımı
 
-Tarih: 2026-12-28 · Durum: onaylandı · Temel: [Linux tasarımı](2026-12-28-gedik-design.md)
+Tarih: 2026-12-28 · Durum: uygulandı, macOS deneysel · Temel: [Linux tasarımı](2026-12-28-gedik-design.md)
 
 "(karar)" ile işaretlenenler tasarımda yapılan seçimlerdir.
 
@@ -51,7 +51,8 @@ yalnızca sistemin, yöneticilerin ve kuran kullanıcının okuyabildiği dosyad
 - **Yönlendirme:** Ayrı bir pf çapasında (`gedik`) `route-to lo0` ve `rdr`. Servis pf'yi yönetebilmek için kök kullanıcıyla,
   ama `_gedik` grubuyla çalışır; kurallar bu grubu hariç tutar.
 - **Çökme:** pf kuralları süreçten bağımsız yaşar. Kökte çalışan küçük bir gözcü, servis bitince çapayı boşaltır.
-- **Aç/kapa:** launchd işi hep yüklü kalır, kapalıyken kural yazmaz. Tepsi, soketten "aç" veya "kapat" ister.
+- **Aç/kapa:** launchd işi hep yüklü kalır, kapalıyken kural yazmaz. Tepsi, kuran kullanıcının yazabildiği
+  bir anahtar dosyasıyla "aç" veya "kapat" ister.
 - **Dağıtım:** Apple Silicon ve Intel için `Gedik.app`. Apple geliştirici hesabı olmadığından noter onayı yoktur; ilk
   açılışta kullanıcının Gizlilik ve Güvenlik'ten izin vermesi gerekir.
 - **Bilinen risk:** Bazı VPN arayüzlerinde pf yönlendirmesi çalışmayabilir.
@@ -67,7 +68,7 @@ yalnızca sistemin, yöneticilerin ve kuran kullanıcının okuyabildiği dosyad
 - **Birim testleri:** Üç sistemde GitHub Actions.
 - **Windows:** GitHub Actions'ın Windows makinesinde kurulum, yönetici olmayan kullanıcıyla aç/kapa, çökme ve kaldırma.
   Sorunlu ağ, site adını bütün taşıyan paketleri ve şifresiz DNS'i düşüren ikinci bir WinDivert süreciyle taklit edilir.
-  Tepsi görünümü ve Firefox sanal makinede denenir.
+  Tepsi simgesi ekran görüntüsüyle, Firefox penceresiz kipte aynı makinede denenir.
 - **macOS:** Elde Mac yoksa yalnızca GitHub Actions'ın macOS makinesi: derleme, pf yönlendirmesi, kurulum ve kaldırma.
-  Tepsi görünümü ve gerçek ağ denenmeden sürüm "deneysel" olarak yayımlanır.
+  Sorunlu ağ, çift tıklayarak kurulum ve gerçek kullanım denenmeden sürüm "deneysel" olarak yayımlanır.
 - Denenmeyen hiçbir şey README'de çalışıyor diye yazılmaz.
