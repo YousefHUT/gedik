@@ -30,14 +30,23 @@ impl std::error::Error for HostError {}
 pub struct HostName(String);
 
 impl HostName {
-    /// Alan adını veya tarayıcıdan kopyalanmış bağlantıyı okur; baştaki `www.` atılır.
+    /// Sitenin bütününü anlatan adı okur: [`Self::parse`] gibi çalışır, baştaki `www.` atılır.
+    pub fn parse_site(input: &str) -> Result<Self, HostError> {
+        let Self(name) = Self::parse(input)?;
+        match name.strip_prefix("www.") {
+            Some(site) => Self::parse(site),
+            None => Ok(Self(name)),
+        }
+    }
+
+    /// Alan adını veya tarayıcıdan kopyalanmış bağlantıyı okur.
     pub fn parse(input: &str) -> Result<Self, HostError> {
         let invalid = || HostError::Invalid(input.trim().to_owned());
         let text = input.trim();
         let text = text.split_once("://").map_or(text, |(_, rest)| rest);
         let text = text.split(['/', '?', '#', ':']).next().unwrap_or_default();
         let ascii = idna::domain_to_ascii(text.trim_end_matches('.')).map_err(|_| invalid())?;
-        let host = ascii.strip_prefix("www.").unwrap_or(&ascii);
+        let host = ascii.as_str();
 
         if !Self::is_well_formed(host) {
             return Err(invalid());
@@ -89,8 +98,14 @@ mod tests {
     #[test]
     fn extracts_host_from_pasted_link() {
         for input in ["https://www.Example.com/a?b#c", " example.com. ", "example.com:443"] {
-            assert_eq!(HostName::parse(input).unwrap().as_str(), "example.com");
+            assert_eq!(HostName::parse_site(input).unwrap().as_str(), "example.com");
         }
+    }
+
+    /// Tek bir adres sorulduğunda baştaki `www.` korunmalı.
+    #[test]
+    fn keeps_www_for_exact_names() {
+        assert_eq!(HostName::parse("www.example.com").unwrap().as_str(), "www.example.com");
     }
 
     /// Türkçe karakterli ad ASCII biçimine çevrilmeli.

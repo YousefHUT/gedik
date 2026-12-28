@@ -68,13 +68,13 @@ impl App {
 
     /// Siteye dokunulmamasını sağlar; site zaten listedeyse `false` döner.
     pub async fn exclude(&self, text: &str) -> io::Result<bool> {
-        let host = HostName::parse(text).map_err(io::Error::other)?;
+        let host = HostName::parse_site(text).map_err(io::Error::other)?;
         self.edit_exclusions(|sites| sites.add(host)).await
     }
 
     /// Siteyi dokunulmayanlardan çıkarır; site listede yoksa `false` döner.
     pub async fn include(&self, text: &str) -> io::Result<bool> {
-        let host = HostName::parse(text).map_err(io::Error::other)?;
+        let host = HostName::parse_site(text).map_err(io::Error::other)?;
         self.edit_exclusions(|sites| sites.remove(&host)).await
     }
 

@@ -22,7 +22,7 @@ impl FileSiteStore {
         text.lines()
             .map(|line| line.split('#').next().unwrap_or_default().trim())
             .filter(|line| !line.is_empty())
-            .map(HostName::parse)
+            .map(HostName::parse_site)
             .collect()
     }
 }

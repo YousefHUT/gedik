@@ -20,7 +20,7 @@ out="$(sudo "$app" install 2>&1)"; check "kurulum" $? "$out"
 gedik status; [ -z "$(rules)" ]; check "kapalıyken kural yok" $?
 out="$(gedik on 2>&1)"; check "yönetici olmadan açılıyor" $? "$out"
 rules
-for host in $site github.com www.apple.com; do text="$(fetch $host)"; works "$text"; check "açıkken $host" $? "$text"; done
+for host in $site python.org github.com www.apple.com; do text="$(fetch $host)"; works "$text"; check "açıkken $host" $? "$text"; done
 curl -sN --limit-rate 1k -o /dev/null -m 4 "https://$site/" & sleep 2
 sudo pfctl -s state 2>/dev/null | grep -E ':443 <- |443\] <- ' | head -3
 sudo pfctl -s state 2>/dev/null | grep -qE '<- [^ ]+:443 <- '; check "bağlantı aktarıcıdan geçti" $?

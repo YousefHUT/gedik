@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)] [string] $Package, [Parameter(Mandatory)] [string] $Dropper)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
-$site = 'www.python.org'
+$site = 'github.com'
 $gedik = Join-Path $env:ProgramFiles 'Gedik\gedik.exe'
 $failed = 0
 
@@ -32,6 +32,7 @@ function AsUser([string] $Arguments) {
 }
 
 $baseline = Fetch $site
+$known = (Resolve-DnsName $site -Type A | Select-Object -First 1).IPAddress
 Check 'başlangıçta site açılıyor' (Works $baseline) $baseline
 
 & (Join-Path $Package 'gedik.exe') install --owner-sid $sid
@@ -42,8 +43,12 @@ $on = AsUser 'on'
 Check 'yönetici olmayan kullanıcı açabiliyor' ($on.StartsWith('0 ')) $on
 $text = Fetch $site
 Check 'açıkken site açılıyor' (Works $text) $text
-$relayed = @(Get-NetTCPConnection -LocalPort (40000..40999) -ErrorAction SilentlyContinue | Where-Object State -ne 'Listen').Count
-Check 'bağlantı aktarıcıdan geçti' ($relayed -gt 0) "$relayed bağlantı"
+$slow = Start-Process curl.exe -ArgumentList '-sN', '--limit-rate', '1k', '-o', 'NUL', '-m', '8', "https://$site/" -PassThru -WindowStyle Hidden
+Start-Sleep 3
+$relayed = @(Get-NetTCPConnection -LocalPort (40000..40999) -State Established -ErrorAction SilentlyContinue)
+Check 'bağlantı aktarıcıdan geçti' ($relayed.Count -gt 0) "$($relayed.Count) bağlantı"
+Check 'aktarıcı asıl hedefi görüyor' ($relayed.RemoteAddress -notcontains '127.0.0.1') "$($relayed.RemoteAddress)"
+$slow.WaitForExit()
 Check 'başka kullanıcı ayarları okuyamaz' (-not ((icacls (Join-Path $env:ProgramData 'Gedik')) -match 'Users|Everyone'))
 
 Write-Host '-- sorunlu ağ'
@@ -60,6 +65,10 @@ $off = AsUser 'off'
 Check 'yönetici olmayan kullanıcı kapatabiliyor' ($off.StartsWith('0 ')) $off
 $text = Fetch $site
 Check 'kapalıyken site açılmıyor' (-not (Works $text)) $text
+$address = (Resolve-DnsName $site -Type A -DnsOnly -ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress
+if (-not $address) { $address = $known }
+$text = "$(& curl.exe -sS -o NUL -m 8 --resolve "${site}:443:$address" -w '%{http_code} %{ssl_verify_result}' "https://$site/" 2>&1)"
+Check 'kapalıyken doğru adresle de açılmıyor' (-not (Works $text)) $text
 Stop-Process $drop -Force
 Start-Sleep 1
 $text = Fetch $site
