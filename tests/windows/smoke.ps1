@@ -1,0 +1,89 @@
+# Gedik'i gerçek bir Windows'a kurup açma, kapama, çökme ve kaldırma davranışını dener.
+# Yönetici haklarıyla ve yalnızca geçici makinelerde çalıştırılmalıdır.
+param([Parameter(Mandatory)] [string] $Package, [Parameter(Mandatory)] [string] $Dropper)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$site = 'www.python.org'
+$gedik = Join-Path $env:ProgramFiles 'Gedik\gedik.exe'
+$failed = 0
+
+function Check([string] $Name, [bool] $Passed, [string] $Details = '') {
+    if ($Passed) { Write-Host "ok    $Name $Details" }
+    else { Write-Host "HATA  $Name $Details"; $script:failed++ }
+}
+function Fetch([string] $Address) {
+    ipconfig /flushdns | Out-Null
+    $code = & curl.exe -sS -o NUL -m 12 -w '%{http_code} %{ssl_verify_result}' "https://$Address/" 2>&1
+    "$code"
+}
+function Works([string] $Text) { $Text -match '^[23]\d\d 0$' }
+
+# Kuran kullanıcı, yönetici olmayan ayrı bir hesaptır.
+$secret = ConvertTo-SecureString ([guid]::NewGuid().ToString() + 'aA1!') -AsPlainText -Force
+New-LocalUser -Name gediktest -Password $secret | Out-Null
+Add-LocalGroupMember -SID 'S-1-5-32-545' -Member gediktest
+$credential = [pscredential]::new('gediktest', $secret)
+$sid = (Get-LocalUser gediktest).SID.Value
+function AsUser([string] $Arguments) {
+    $out = Join-Path $env:PUBLIC 'gedik-out.txt'
+    $command = "/C `"`"$gedik`" $Arguments > `"$out`" 2>&1`""
+    $process = Start-Process cmd -ArgumentList $command -Credential $credential -WorkingDirectory $env:PUBLIC -Wait -PassThru -WindowStyle Hidden
+    "$($process.ExitCode) $(Get-Content $out -Raw -Encoding utf8)".Trim()
+}
+
+$baseline = Fetch $site
+Check 'başlangıçta site açılıyor' (Works $baseline) $baseline
+
+& (Join-Path $Package 'gedik.exe') install --owner-sid $sid
+Check 'kurulum' ($LASTEXITCODE -eq 0)
+Check 'hizmet kayıtlı ve kapalı' ((Get-Service Gedik).Status -eq 'Stopped')
+
+$on = AsUser 'on'
+Check 'yönetici olmayan kullanıcı açabiliyor' ($on.StartsWith('0 ')) $on
+$text = Fetch $site
+Check 'açıkken site açılıyor' (Works $text) $text
+$relayed = @(Get-NetTCPConnection -LocalPort (40000..40999) -ErrorAction SilentlyContinue | Where-Object State -ne 'Listen').Count
+Check 'bağlantı aktarıcıdan geçti' ($relayed -gt 0) "$relayed bağlantı"
+Check 'başka kullanıcı ayarları okuyamaz' (-not ((icacls (Join-Path $env:ProgramData 'Gedik')) -match 'Users|Everyone'))
+
+Write-Host '-- sorunlu ağ'
+$drop = Start-Process $Dropper -ArgumentList $site -PassThru -WindowStyle Hidden
+Start-Sleep 3
+Check 'taklit ağ çalışıyor' (-not $drop.HasExited)
+$text = Fetch $site
+Check 'açıkken site yine açılıyor' (Works $text) $text
+$test = AsUser "test $site"
+Check 'paket bölünerek bağlanıldı' ($test -match 'yöntem') $test
+$status = AsUser 'status'
+Check 'durum bölünen siteyi sayıyor' ($status -match '1 alan') $status
+$off = AsUser 'off'
+Check 'yönetici olmayan kullanıcı kapatabiliyor' ($off.StartsWith('0 ')) $off
+$text = Fetch $site
+Check 'kapalıyken site açılmıyor' (-not (Works $text)) $text
+Stop-Process $drop -Force
+Start-Sleep 1
+$text = Fetch $site
+Check 'kapalıyken olağan ağ bozulmadı' (Works $text) $text
+
+Write-Host '-- çökme'
+AsUser 'on' | Out-Null
+$daemon = Get-CimInstance Win32_Service -Filter "Name='Gedik'"
+Stop-Process -Id $daemon.ProcessId -Force
+$text = Fetch $site
+Check 'çökünce internet çalışıyor' (Works $text) $text
+Start-Sleep 5
+Check 'hizmet kendiliğinden geri geldi' ((Get-Service Gedik).Status -eq 'Running')
+$text = Fetch $site
+Check 'geri gelince site açılıyor' (Works $text) $text
+
+Write-Host '-- kaldırma'
+& $gedik uninstall
+Check 'kaldırma' ($LASTEXITCODE -eq 0)
+Start-Sleep 6
+Check 'hizmet silindi' (-not (Get-Service Gedik -ErrorAction SilentlyContinue))
+Check 'klasörler silindi' (-not ((Test-Path (Split-Path $gedik)) -or (Test-Path (Join-Path $env:ProgramData 'Gedik'))))
+Check 'güvenlik duvarı kuralı silindi' (-not (Get-NetFirewallRule -DisplayName Gedik -ErrorAction SilentlyContinue))
+$text = Fetch $site
+Check 'kaldırınca site açılıyor' (Works $text) $text
+
+if ($failed) { throw "$failed denetim başarısız" }

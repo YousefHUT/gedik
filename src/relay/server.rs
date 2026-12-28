@@ -54,10 +54,10 @@ impl Relay {
     pub async fn start(context: RelayContext) -> io::Result<Self> {
         let context = Arc::new(context);
         let mut tasks = JoinSet::new();
-        let v4 = TcpListener::bind((LISTEN_V4, 0)).await?;
+        let v4 = net::listen(LISTEN_V4.into()).await?;
         let port_v4 = v4.local_addr()?.port();
         tasks.spawn(accept_loop(v4, context.clone()));
-        let port_v6 = match TcpListener::bind((LISTEN_V6, 0)).await {
+        let port_v6 = match net::listen(LISTEN_V6.into()).await {
             Ok(v6) => {
                 let port = v6.local_addr()?.port();
                 tasks.spawn(accept_loop(v6, context));

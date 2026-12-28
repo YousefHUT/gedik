@@ -85,7 +85,8 @@ impl Session {
         match action {
             Action::Toggle => self.toggle(false).await,
             Action::Test => self.test().await,
-            Action::StartWithSession(on) => {
+            Action::FlipStartWithSession => {
+                let on = !self.app.starts_with_session();
                 self.report_error(self.app.set_starts_with_session(on)).await;
             }
             Action::Quit => {}

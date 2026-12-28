@@ -1,5 +1,6 @@
 //! Sistemin kullandığı DNS sunucularını bulma.
 
+use crate::net::is_overlay;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV6};
 use std::path::PathBuf;
 
@@ -36,11 +37,6 @@ fn parse(text: &str) -> Vec<SocketAddr> {
         }
     }
     servers
-}
-
-/// Adresin Tailscale gibi araçların kullandığı 100.64.0.0/10 aralığında olup olmadığını söyler.
-fn is_overlay(address: IpAddr) -> bool {
-    matches!(address, IpAddr::V4(ip) if ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64)
 }
 
 /// Adresi okur; `fe80::1%wlan0` biçimindeki arayüz adını numaraya çevirir.

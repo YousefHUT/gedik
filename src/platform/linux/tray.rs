@@ -134,7 +134,6 @@ impl ksni::Tray for GedikTray {
     /// Sağ tık menüsü.
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let is_on = self.snapshot.report.is_some();
-        let next = !self.snapshot.starts_with_session;
         vec![
             Self::item(&self.snapshot.headline(), false, Action::Test),
             Self::item(if is_on { "Kapat" } else { "Aç" }, true, Action::Toggle),
@@ -143,9 +142,7 @@ impl ksni::Tray for GedikTray {
             CheckmarkItem {
                 label: "Oturum açılınca başlat".to_owned(),
                 checked: self.snapshot.starts_with_session,
-                activate: Box::new(move |tray: &mut Self, _| {
-                    tray.send(Action::StartWithSession(next));
-                }),
+                activate: Box::new(|tray: &mut Self, _| tray.send(Action::FlipStartWithSession)),
                 ..Default::default()
             }
             .into(),

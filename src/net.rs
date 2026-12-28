@@ -3,10 +3,10 @@
 use crate::platform::sockets;
 use socket2::{SockRef, TcpKeepalive};
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::net::{TcpStream, UdpSocket};
+use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::time::timeout;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::rustls::{ClientConfig, RootCertStore};
@@ -26,6 +26,25 @@ pub async fn connect_udp(target: SocketAddr) -> io::Result<UdpSocket> {
     let socket = UdpSocket::from_std(socket)?;
     socket.connect(target).await?;
     Ok(socket)
+}
+
+/// Adresin Tailscale gibi araçların kullandığı 100.64.0.0/10 aralığında olup olmadığını söyler.
+pub fn is_overlay(address: IpAddr) -> bool {
+    matches!(address, IpAddr::V4(ip) if ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64)
+}
+
+/// Yönlendirilen TCP trafiği için boş bir kapıda dinlemeye başlar.
+pub async fn listen(address: IpAddr) -> io::Result<TcpListener> {
+    /// Boş kapı bulmak için deneme sayısı.
+    const ATTEMPTS: usize = 64;
+    let mut last_error = io::Error::from(io::ErrorKind::AddrInUse);
+    for _ in 0..ATTEMPTS {
+        match TcpListener::bind((address, sockets::next_listen_port())).await {
+            Ok(listener) => return Ok(listener),
+            Err(error) => last_error = error,
+        }
+    }
+    Err(last_error)
 }
 
 /// Karşı taraf sessizce kaybolursa bağlantının kapanmasını sağlar.

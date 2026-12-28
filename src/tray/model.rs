@@ -10,8 +10,8 @@ pub enum Action {
     Toggle,
     /// Bağlantıları dene.
     Test,
-    /// Oturumla birlikte açılmayı değiştir.
-    StartWithSession(bool),
+    /// Oturumla birlikte açılmayı açıksa kapat, kapalıysa aç.
+    FlipStartWithSession,
     /// Simgeyi kapat.
     Quit,
 }

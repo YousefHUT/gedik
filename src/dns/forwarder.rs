@@ -55,7 +55,7 @@ async fn bind_pair(local: IpAddr) -> io::Result<(UdpSocket, TcpListener)> {
     const ATTEMPTS: usize = 16;
     let mut last_error = io::Error::from(io::ErrorKind::AddrInUse);
     for _ in 0..ATTEMPTS {
-        let tcp = TcpListener::bind((local, 0)).await?;
+        let tcp = net::listen(local).await?;
         match UdpSocket::bind(tcp.local_addr()?).await {
             Ok(udp) => return Ok((udp, tcp)),
             Err(error) => last_error = error,

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
     tags: ["v*"]
   pull_request:
 
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  linux:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -23,8 +23,39 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
 
+  windows:
+    runs-on: windows-latest
+    env:
+      WINDIVERT_PATH: ${{ github.workspace }}\windivert
+      AWS_LC_SYS_PREBUILT_NASM: 1
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable && rustup default stable && rustup component add clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}
+      - run: ./tests/windows/fetch-windivert.ps1 -Destination windivert
+      - run: Copy-Item windivert/WinDivert.dll, windivert/WinDivert64.sys (New-Item -ItemType Directory -Force target/debug/deps)
+      - run: cargo clippy --all-targets --locked --features tray-program -- -D warnings
+      - run: cargo test --lib --locked
+      - run: cargo build --release --locked --features tray-program --bins --examples
+      - name: Package
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item target/release/gedik.exe, target/release/gedik-tray.exe, assets/windows/install.cmd, README.md, LICENSE package
+          Copy-Item windivert/WinDivert.dll, windivert/WinDivert64.sys, windivert/WinDivert-LICENSE.txt package
+          Copy-Item windivert/WinDivert.dll, windivert/WinDivert64.sys target/release/examples
+      - run: ./tests/windows/smoke.ps1 -Package package -Dropper target/release/examples/drop_packets.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gedik-windows-x86_64
+          path: package
+
   build:
-    needs: test
+    needs: [linux, windows]
     if: startsWith(github.ref, 'refs/tags/v')
     strategy:
       matrix:

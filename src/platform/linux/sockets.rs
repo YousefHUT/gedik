@@ -46,3 +46,8 @@ pub async fn original_target(client: &TcpStream) -> io::Result<SocketAddr> {
     }
     Ok(target)
 }
+
+/// Dinlemek için denenecek sıradaki kapı; sıfır, boş kapıyı çekirdeğin seçmesini sağlar.
+pub fn next_listen_port() -> u16 {
+    0
+}
