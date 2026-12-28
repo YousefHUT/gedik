@@ -1,0 +1,13 @@
+// Gedik'i kuran kullanıcı yalnızca gedik.service için şifresiz açma ve kapama yapabilir.
+polkit.addRule(function (action, subject) {
+  var verbs = ["start", "stop", "restart"];
+  if (
+    action.id === "org.freedesktop.systemd1.manage-units" &&
+    action.lookup("unit") === "gedik.service" &&
+    verbs.indexOf(action.lookup("verb")) >= 0 &&
+    subject.user === "@USER@"
+  ) {
+    return polkit.Result.YES;
+  }
+  return polkit.Result.NOT_HANDLED;
+});

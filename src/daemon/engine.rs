@@ -1,0 +1,160 @@
+//! DNS, aktarıcı ve ağ kurallarını birlikte yöneten çekirdek.
+
+use super::config::DaemonConfig;
+use super::network::Network;
+use crate::control::Reply;
+use crate::dns::{Forwarder, SecureLookup};
+use crate::domain::{ServiceState, SiteList, SiteTest, StatusReport};
+use crate::firewall::{NftRedirector, Redirects, TrafficRedirector};
+use crate::net;
+use crate::relay::{ProbeTarget, Relay, RelayContext, StrategyMemory, probe_all};
+use crate::resolver::DohResolver;
+use crate::store::{FileSiteStore, SiteStore};
+use crate::strategy::{self, DIRECT};
+use std::io;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, RwLock};
+use tokio_rustls::TlsConnector;
+
+/// Sitelerin güvenli bağlantı kapısı.
+const HTTPS_PORT: u16 = 443;
+
+/// Servisin bütün çalışan parçaları.
+pub struct Engine {
+    /// Dokunulmayan siteler.
+    exclusions: Arc<RwLock<SiteList>>,
+    /// Alan adı başına çalışan yöntem.
+    memory: Arc<StrategyMemory>,
+    /// Ağ kuralları.
+    redirector: Arc<dyn TrafficRedirector>,
+    /// Şifreli DNS.
+    lookup: Arc<SecureLookup>,
+    /// Dokunulmayan sitelerin kaydı.
+    exclusion_store: Box<dyn SiteStore>,
+    /// Deneme bağlantılarının TLS ayarı.
+    connector: TlsConnector,
+    /// Şifreli DNS'in son bilinen hâli.
+    state: Arc<Mutex<ServiceState>>,
+    /// Bağlantı aktarıcısı.
+    relay: Relay,
+    /// DNS sunucusu başına dinleyiciler.
+    forwarders: Vec<Forwarder>,
+    /// En son görülen ağ.
+    network: Option<Network>,
+    /// DNS sunucularının okunduğu dosyalar.
+    resolv_confs: Vec<PathBuf>,
+}
+
+impl Engine {
+    /// Parçaları kurar ve aktarıcıyı dinlemeye başlatır; ağ kurallarına henüz dokunmaz.
+    pub async fn start(config: &DaemonConfig) -> io::Result<Self> {
+        let exclusion_store = Box::new(FileSiteStore::new(config.exclusions_path.clone()));
+        let exclusions = Arc::new(RwLock::new(exclusion_store.load()?));
+        let memory = Arc::new(StrategyMemory::default());
+        let redirector: Arc<dyn TrafficRedirector> =
+            Arc::new(NftRedirector::new(config.nft.clone()));
+        let resolver = Arc::new(DohResolver::new(config.doh_servers.clone(), config.roots.clone()));
+        let lookup = Arc::new(SecureLookup::new(exclusions.clone(), resolver));
+        let relay = Relay::start(RelayContext {
+            exclusions: exclusions.clone(),
+            strategies: strategy::all(),
+            memory: memory.clone(),
+            lookup: lookup.clone(),
+            redirector: redirector.clone(),
+        })
+        .await?;
+        Ok(Self {
+            connector: TlsConnector::from(Arc::new(net::tls_config(config.roots.clone()))),
+            state: Arc::new(Mutex::new(ServiceState::Checking)),
+            forwarders: Vec::new(),
+            network: None,
+            resolv_confs: config.resolv_confs.clone(),
+            exclusions,
+            memory,
+            redirector,
+            lookup,
+            exclusion_store,
+            relay,
+        })
+    }
+
+    /// Ağ kurallarının yöneticisi.
+    pub fn redirector(&self) -> Arc<dyn TrafficRedirector> {
+        self.redirector.clone()
+    }
+
+    /// İstendiğinde güncel durumu veren işlev.
+    pub fn reporter(&self) -> impl Fn() -> StatusReport + Send + Sync + 'static {
+        let (state, memory) = (self.state.clone(), self.memory.clone());
+        move || StatusReport {
+            state: *state.lock().expect("kilit bozulmaz"),
+            split_domains: memory.len(),
+        }
+    }
+
+    /// Ağ değiştiyse dinleyicileri ve kuralları yeniler; değiştiyse `true` döner.
+    pub async fn follow_network(&mut self) -> io::Result<bool> {
+        let network = Network::read(&self.resolv_confs);
+        if self.network.as_ref() == Some(&network) {
+            return Ok(false);
+        }
+        let mut forwarders = Vec::new();
+        for upstream in &network.upstreams {
+            forwarders.push(Forwarder::start(*upstream, self.lookup.clone()).await?);
+        }
+        let (relay_v4, relay_v6) = self.relay.ports();
+        let dns = forwarders.iter().map(Forwarder::route).collect();
+        self.redirector.apply(&Redirects { dns, relay_v4, relay_v6 }).await?;
+        self.forwarders = forwarders;
+        self.memory.clear();
+        self.network = Some(network);
+        self.set_state(ServiceState::Checking);
+        Ok(true)
+    }
+
+    /// Dokunulmayan siteleri diskten yeniden okur; okunamazsa eski liste kalır.
+    pub fn reload_exclusions(&self) {
+        match self.exclusion_store.load() {
+            Ok(sites) => *self.exclusions.write().expect("kilit bozulmaz") = sites,
+            Err(error) => eprintln!("dokunulmayan siteler okunamadı: {error}"),
+        }
+    }
+
+    /// Şifreli DNS'i dener ve yeni durumu yayımlar.
+    pub async fn check(&self) -> ServiceState {
+        let reached = self.lookup.check().await;
+        self.set_state(if reached { ServiceState::Working } else { ServiceState::Offline })
+    }
+
+    /// Siteye her yöntemle, sertifikayı doğrulayarak bağlanmayı dener.
+    pub async fn test(&self, host: String) -> SiteTest {
+        let Some(address) = self.lookup.addresses(&host).await.first().copied() else {
+            return SiteTest::NoAddress;
+        };
+        let target = ProbeTarget { host, address: SocketAddr::new(address, HTTPS_PORT) };
+        let strategies = strategy::all();
+        let results = probe_all(std::slice::from_ref(&target), &strategies, &self.connector).await;
+        let Some(best) = results.iter().position(|row| row[0]) else {
+            return SiteTest::Unreachable;
+        };
+        let best = strategies[best].clone();
+        self.memory.learn(&target.host, best.clone());
+        if best.name() == DIRECT {
+            SiteTest::Direct
+        } else {
+            SiteTest::Split(best.label().to_owned())
+        }
+    }
+
+    /// İstemciye gönderilecek cevabı hazırlar.
+    pub fn reply(&self, test: Option<SiteTest>) -> Reply {
+        Reply { status: self.reporter()(), test }
+    }
+
+    /// Durumu değiştirir ve aynı hâli geri verir.
+    fn set_state(&self, state: ServiceState) -> ServiceState {
+        *self.state.lock().expect("kilit bozulmaz") = state;
+        state
+    }
+}

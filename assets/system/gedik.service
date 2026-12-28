@@ -1,0 +1,39 @@
+[Unit]
+Description=Gedik
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/gedik daemon --owner @OWNER@ --nft @NFT@
+ExecStartPost=-+/usr/bin/env resolvectl flush-caches
+ExecStopPost=-+@NFT@ "add table inet gedik; delete table inet gedik"
+ExecStopPost=-+/usr/bin/env resolvectl flush-caches
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=5
+DynamicUser=yes
+RuntimeDirectory=gedik
+RuntimeDirectoryMode=0755
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+LimitNOFILE=65536
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

@@ -1,0 +1,3 @@
+# Şifreleme kütüphanesi programın içine gömülür; sistemdeki kopyaya bağlanılmaz.
+[env]
+AWS_LC_SYS_STATIC = "1"
