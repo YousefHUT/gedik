@@ -37,4 +37,11 @@ Gedik'i Android 10 ve üstünde, kök yetkisi istemeden ve telefonu yormadan sun
 - Aynı anda tek VPN çalışır.
 - Elle ayarlanmış Özel DNS varken adlar görülemez; uygulama bunu fark edip açıklar.
 - Kendi şifreli DNS'ini kullanan uygulamalar kapsanmaz.
-- Play Store kapsam dışıdır; APK depodan paylaşılır.
+- İlk sürümler APK olarak depodan paylaşılır. Play Store sonraki adımdır.
+
+## Play Store notları
+
+- Paket adı `tr.com.yousefhut.gedik`; mağazaya yüklendikten sonra değiştirilemez.
+- Google'ın VPN kuralı uzak sunuculu VPN'leri anlatır; yalnızca telefonun içinde çalışan bir uygulamayı açıkça ele
+  almaz. Başvurmadan önce destek ekibine sorulmalıdır.
+- VPN bildirim formu, kullanım videosu ve gizlilik metni gerekir. Mağazaya APK değil AAB yüklenir.

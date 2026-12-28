@@ -1,4 +1,4 @@
-package io.github.yousefhut.gedik
+package tr.com.yousefhut.gedik
 
 /** Rust ile yazılmış çekirdek; uygulamada tek kopya çalışır. */
 object Core {

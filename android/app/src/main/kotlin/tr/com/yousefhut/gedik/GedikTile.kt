@@ -1,4 +1,4 @@
-package io.github.yousefhut.gedik
+package tr.com.yousefhut.gedik
 
 import android.app.PendingIntent
 import android.content.Intent

@@ -1,4 +1,4 @@
-package io.github.yousefhut.gedik
+package tr.com.yousefhut.gedik
 
 import android.animation.ValueAnimator
 import android.content.Context

@@ -12,7 +12,7 @@ use std::os::fd::{FromRawFd, OwnedFd};
 
 /// Çekirdeği verilen VPN arayüzüyle başlatır; başlayamazsa Java tarafında hata fırlatır.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_yousefhut_gedik_Core_start<'a>(
+pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_start<'a>(
     mut env: EnvUnowned<'a>,
     _: JClass<'a>,
     descriptor: jint,
@@ -29,13 +29,13 @@ pub extern "system" fn Java_io_github_yousefhut_gedik_Core_start<'a>(
 
 /// Çekirdeği durdurur ve VPN arayüzünü kapatır.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_yousefhut_gedik_Core_stop(_: EnvUnowned, _: JClass) {
+pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_stop(_: EnvUnowned, _: JClass) {
     service::stop();
 }
 
 /// Yeni ağın DNS sunucularını bildirir.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_yousefhut_gedik_Core_enterNetwork<'a>(
+pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_enterNetwork<'a>(
     mut env: EnvUnowned<'a>,
     _: JClass<'a>,
     dns: JString<'a>,
@@ -49,7 +49,7 @@ pub extern "system" fn Java_io_github_yousefhut_gedik_Core_enterNetwork<'a>(
 
 /// Gedik üzerinden açılan alan adı sayısını verir; şifreli DNS'e ulaşılamıyorsa -1 döner.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_yousefhut_gedik_Core_status(
+pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_status(
     _: EnvUnowned,
     _: JClass,
 ) -> jlong {
@@ -58,7 +58,7 @@ pub extern "system" fn Java_io_github_yousefhut_gedik_Core_status(
 
 /// Siteye bağlanmayı dener ve sonucu okunur metin olarak verir; birkaç saniye sürebilir.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_yousefhut_gedik_Core_test<'a>(
+pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_test<'a>(
     mut env: EnvUnowned<'a>,
     _: JClass<'a>,
     site: JString<'a>,

@@ -19,7 +19,7 @@
             android:orientation="vertical"
             android:paddingVertical="32dp">
 
-            <io.github.yousefhut.gedik.RingView
+            <tr.com.yousefhut.gedik.RingView
                 android:id="@+id/ring"
                 android:layout_width="220dp"
                 android:layout_height="220dp"

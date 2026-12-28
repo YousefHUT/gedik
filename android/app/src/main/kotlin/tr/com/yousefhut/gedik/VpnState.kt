@@ -1,4 +1,4 @@
-package io.github.yousefhut.gedik
+package tr.com.yousefhut.gedik
 
 /** Gedik'in açık olup olmadığını ekrana ve hızlı ayarlar kutucuğuna duyurur. */
 object VpnState {

@@ -13,11 +13,11 @@ val signing = Properties().apply {
 }
 
 android {
-    namespace = "io.github.yousefhut.gedik"
+    namespace = "tr.com.yousefhut.gedik"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "io.github.yousefhut.gedik"
+        applicationId = "tr.com.yousefhut.gedik"
         minSdk = 29
         targetSdk = 37
         versionCode = 1

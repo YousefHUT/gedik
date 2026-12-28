@@ -1,4 +1,4 @@
-package io.github.yousefhut.gedik
+package tr.com.yousefhut.gedik
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -129,7 +129,7 @@ class GedikVpnService : VpnService() {
         private const val CHANNEL = "status"
 
         /** Kapatma isteği. */
-        private const val ACTION_STOP = "io.github.yousefhut.gedik.STOP"
+        private const val ACTION_STOP = "tr.com.yousefhut.gedik.STOP"
 
         /** Çekirdeğin DNS sorularını beklediği adres. */
         private const val DNS_ADDRESS = "10.111.0.2"
