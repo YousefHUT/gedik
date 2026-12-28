@@ -1,5 +1,6 @@
 //! Komutların ve tepsinin ortak kullandığı işlemler.
 
+use crate::conflict;
 use crate::control::{self, Reply, Request, ServiceController};
 use crate::domain::{HostName, SiteList, SiteTest, StatusReport};
 use crate::platform::{self, paths};
@@ -19,6 +20,8 @@ pub struct App {
     autostart: Arc<FileFlag>,
     /// Servisin kontrol kanalı.
     endpoint: PathBuf,
+    /// Çalışan programların kaynağı.
+    running_programs: fn() -> Vec<String>,
 }
 
 impl App {
@@ -29,12 +32,21 @@ impl App {
             service: platform::service(),
             autostart: Arc::new(FileFlag::new(paths::autostart())),
             endpoint: paths::endpoint(),
+            running_programs: platform::running_programs,
         }
     }
 
-    /// Servisi açar.
+    /// Servisi açar; aynı işi yapan başka bir program çalışıyorsa açmaz ve nedenini söyler.
     pub async fn turn_on(&self) -> io::Result<()> {
+        if let Some(reason) = self.conflict() {
+            return Err(io::Error::other(reason));
+        }
         self.service.start().await
+    }
+
+    /// Gedik'le çakışan bir program çalışıyorsa açıklamasını verir.
+    pub fn conflict(&self) -> Option<String> {
+        conflict::explain(&(self.running_programs)())
     }
 
     /// Servisi kapatır.
@@ -113,6 +125,7 @@ mod tests {
             service: platform::service(),
             autostart: Arc::new(FileFlag::new(dir.path().join("autostart"))),
             endpoint: dir.path().join("control.sock"),
+            running_programs: || vec!["nfqws".to_owned()],
         };
         assert!(app.exclude("https://www.example.com/x").await.unwrap());
         assert!(!app.exclude("example.com").await.unwrap());
@@ -120,6 +133,7 @@ mod tests {
         assert_eq!(app.exclusions().unwrap().iter().count(), 1);
         assert!(app.include("example.com").await.unwrap());
         assert!(app.exclusions().unwrap().is_empty());
+        assert!(app.turn_on().await.unwrap_err().to_string().starts_with("zapret"));
         assert_eq!(app.status().await.unwrap(), None);
         assert_eq!(app.test_site("example.com").await.unwrap(), None);
     }

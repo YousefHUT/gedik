@@ -103,7 +103,12 @@ async fn run_app_command(app: &App, command: Command) -> io::Result<()> {
             say!("Kapalı");
         }
         Command::Status => print_report(app.status().await?.as_ref()),
-        Command::Test { site: None } => print_reply(app.refresh().await?.as_ref()),
+        Command::Test { site: None } => {
+            print_reply(app.refresh().await?.as_ref());
+            if let Some(reason) = app.conflict() {
+                say!("{reason}");
+            }
+        }
         Command::Test { site: Some(site) } => match app.test_site(&site).await? {
             Some(result) => say!("{site}: {}", result.text()),
             None => print_report(None),

@@ -1,6 +1,6 @@
 //! İşletim sistemine bağlı parçalar.
 //!
-//! Her sistem aynı adları dışarı verir: `paths`, `sockets`, `channel`, `service`, `install`, `uninstall`,
+//! Her sistem aynı adları dışarı verir: `paths`, `sockets`, `channel`, `service`, `install`, `uninstall`, `running_programs`,
 //! `run_service`, `run_tray`, `ServiceArguments` ve `InstallArguments`. Kalan kod yalnızca bunları kullanır.
 
 #[cfg(target_os = "linux")]

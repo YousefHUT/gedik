@@ -101,6 +101,7 @@ uygulama ──HTTPS──▶ Gedik ──olduğu gibi──▶ site
 - Şirket ağı aynı adı içeride farklı bir adrese yönlendiriyorsa o adı `gedik exclude add` ile dışarıda bırak.
 - Linux'ta belirli bir ağ kartına sabitlenmiş (`SO_BINDTODEVICE`) uygulamaların bağlantıları kurulamayabilir.
 - macOS'ta bazı VPN'ler açıkken yönlendirme çalışmayabilir.
+- Zapret gibi aynı işi yapan programlarla birlikte çalışmaz; Gedik böyle bir program açıkken başlamaz.
 - Her ağda sonuç vereceğinin garantisi yoktur.
 
 Kullanıldığı yerdeki kurallara uymak kullanıcının sorumluluğundadır.

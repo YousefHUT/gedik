@@ -106,7 +106,10 @@ impl Session {
     /// Şifreli DNS'i dener ve sonucu bildirir.
     async fn test(&self) {
         match self.app.refresh().await {
-            Ok(Some(reply)) => self.dialogs.notify(&reply.status.text()).await,
+            Ok(Some(reply)) => {
+                let text = self.app.conflict().unwrap_or_else(|| reply.status.text());
+                self.dialogs.notify(&text).await;
+            }
             Ok(None) => self.dialogs.notify("Önce Gedik'i aç").await,
             Err(error) => self.report_error(Err(error)).await,
         }

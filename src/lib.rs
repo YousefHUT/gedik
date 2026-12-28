@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod cli;
+pub mod conflict;
 pub mod control;
 pub mod daemon;
 pub mod dns;
