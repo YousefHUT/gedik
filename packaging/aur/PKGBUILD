@@ -1,0 +1,26 @@
+# Maintainer: YousefHUT <73889780+YousefHUT@users.noreply.github.com>
+pkgname=gedik-bin
+pkgver=0.1.2
+pkgrel=1
+pkgdesc='Tray tool that resolves names over HTTPS and splits the first TLS packet when a site does not answer'
+arch=('x86_64' 'aarch64')
+url='https://github.com/YousefHUT/gedik'
+license=('MIT')
+depends=('nftables' 'polkit' 'systemd')
+optdepends=('kdialog: dialogs on KDE Plasma'
+            'zenity: dialogs on other desktops'
+            'libnotify: notifications')
+provides=('gedik')
+conflicts=('gedik')
+options=('!strip' '!debug')
+install=gedik.install
+source_x86_64=("gedik-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/gedik-linux-x86_64.tar.gz")
+source_aarch64=("gedik-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/gedik-linux-aarch64.tar.gz")
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+  install -Dm755 gedik "$pkgdir/usr/bin/gedik"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

@@ -28,13 +28,18 @@ pub struct SystemFile {
 }
 
 /// Dosyaları kuran kullanıcıya göre doldurur.
-pub fn system_files(user: &User, nft: &Path) -> [SystemFile; 5] {
+pub fn system_files(user: &User, nft: &Path, program: &str) -> [SystemFile; 5] {
     let unit = include_str!("../../../assets/system/gedik.service")
+        .replace("@PROGRAM@", program)
         .replace("@OWNER@", &user.uid.to_string())
         .replace("@NFT@", &nft.to_string_lossy());
     let rules = include_str!("../../../assets/system/49-gedik.rules").replace("@USER@", &user.name);
-    let menu = include_str!("../../../assets/system/gedik.desktop").replace("@ICON@", ICON);
-    let session = include_str!("../../../assets/system/gedik-tray.desktop").replace("@ICON@", ICON);
+    let menu = include_str!("../../../assets/system/gedik.desktop")
+        .replace("@PROGRAM@", program)
+        .replace("@ICON@", ICON);
+    let session = include_str!("../../../assets/system/gedik-tray.desktop")
+        .replace("@PROGRAM@", program)
+        .replace("@ICON@", ICON);
     let icon = include_str!("../../../assets/gedik.svg").to_owned();
     let contents = [unit, rules, menu, session, icon];
     let mut contents = contents.into_iter();

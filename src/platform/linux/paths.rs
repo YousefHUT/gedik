@@ -2,8 +2,10 @@
 
 use std::path::PathBuf;
 
-/// Kurulu program.
+/// Kurulumun kopyaladığı program.
 pub const PROGRAM: &str = "/usr/local/bin/gedik";
+/// Paket yöneticisinin kurduğu program.
+pub const PACKAGED_PROGRAM: &str = "/usr/bin/gedik";
 /// Ayar klasörü.
 pub const SETTINGS_DIR: &str = "/etc/gedik";
 /// Dokunulmayan sitelerin listesi.

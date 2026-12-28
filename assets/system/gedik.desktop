@@ -2,7 +2,7 @@
 Type=Application
 Name=Gedik
 Comment=Tepsi simgesini açar; simge açıksa Gedik'i açar veya kapatır
-Exec=/usr/local/bin/gedik tray
+Exec=@PROGRAM@ tray
 Icon=@ICON@
 Categories=Network;
 Terminal=false

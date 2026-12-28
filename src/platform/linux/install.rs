@@ -36,17 +36,22 @@ struct Target {
     user: User,
     /// `nft` programının yolu.
     nft: PathBuf,
+    /// Servisin ve menünün çalıştıracağı program.
+    program: &'static str,
 }
 
 impl Installer {
     /// Gerekenleri denetler, dosyaları yazar; servis açıksa yeni sürümle yeniden başlatır.
     fn install(&self) -> io::Result<()> {
         requirements::require_root()?;
-        let target =
-            Target { user: requirements::invoking_user()?, nft: requirements::find_nft()? };
+        let source = std::env::current_exe()?;
+        let target = Target {
+            user: requirements::invoking_user()?,
+            nft: requirements::find_nft()?,
+            program: program_for(&source),
+        };
         requirements::require_services()?;
-        let program = std::fs::read(std::env::current_exe()?)?;
-        self.write_files(&target, &program)?;
+        self.write_files(&target, &std::fs::read(source)?)?;
         self.create_settings(&target.user)?;
         systemctl(&["daemon-reload"])?;
         systemctl(&["try-restart", "gedik.service"])
@@ -69,8 +74,14 @@ impl Installer {
 
     /// Program ve sistem dosyalarını yazar.
     fn write_files(&self, target: &Target, program: &[u8]) -> io::Result<()> {
-        write_atomically(&self.at(paths::PROGRAM), program, 0o755)?;
-        for SystemFile { path, content } in system_files(&target.user, &target.nft) {
+        if target.program == paths::PROGRAM {
+            write_atomically(&self.at(paths::PROGRAM), program, 0o755)?;
+        } else {
+            // Eski kopya kalırsa terminalde paketin yerine o çalışır.
+            ignore_missing(std::fs::remove_file(self.at(paths::PROGRAM)))?;
+        }
+        for SystemFile { path, content } in system_files(&target.user, &target.nft, target.program)
+        {
             write_atomically(&self.at(path), content.as_bytes(), 0o644)?;
         }
         Ok(())
@@ -95,6 +106,15 @@ impl Installer {
             ignore_missing(std::fs::remove_file(self.at(path)))?;
         }
         ignore_missing(std::fs::remove_dir_all(self.at(paths::SETTINGS_DIR)))
+    }
+}
+
+/// Kullanılacak programı seçer: paket yöneticisinin kurduğu program kopyalanmaz, güncellemesi pakete bırakılır.
+fn program_for(source: &Path) -> &'static str {
+    if source == Path::new(paths::PACKAGED_PROGRAM) {
+        paths::PACKAGED_PROGRAM
+    } else {
+        paths::PROGRAM
     }
 }
 
@@ -149,7 +169,8 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let installer = Installer { root: root.path().into() };
         let user = User::from_uid(Uid::current()).unwrap().unwrap();
-        let target = Target { user: user.clone(), nft: "/usr/bin/nft".into() };
+        let nft = PathBuf::from("/usr/bin/nft");
+        let target = Target { user: user.clone(), nft, program: paths::PROGRAM };
         installer.write_files(&target, b"program").unwrap();
         installer.create_settings(&user).unwrap();
         std::fs::write(installer.at(paths::EXCLUSIONS), "example.com\n").unwrap();
@@ -171,5 +192,25 @@ mod tests {
         installer.remove_files().unwrap();
         assert_eq!(count_files(root.path()), 0);
         installer.remove_files().unwrap();
+    }
+
+    /// Paketle gelen program kopyalanmamalı, kayıtlar onu göstermeli, eski kopya silinmeli.
+    #[test]
+    fn packaged_program_is_used_in_place() {
+        let root = tempfile::tempdir().unwrap();
+        let installer = Installer { root: root.path().into() };
+        let user = User::from_uid(Uid::current()).unwrap().unwrap();
+        let target = |program| Target { user: user.clone(), nft: "/usr/bin/nft".into(), program };
+        assert_eq!(program_for(Path::new("/usr/bin/gedik")), paths::PACKAGED_PROGRAM);
+        assert_eq!(program_for(Path::new("/home/a/gedik")), paths::PROGRAM);
+        installer.write_files(&target(paths::PROGRAM), b"old").unwrap();
+        installer.write_files(&target(paths::PACKAGED_PROGRAM), b"new").unwrap();
+        assert!(!installer.at(paths::PROGRAM).exists());
+        assert!(!installer.at(paths::PACKAGED_PROGRAM).exists());
+        for entry in files::DESKTOP_ENTRIES.into_iter().chain([files::UNIT_PATH]) {
+            let text = std::fs::read_to_string(installer.at(entry)).unwrap();
+            assert!(text.contains("=/usr/bin/gedik "), "{entry}");
+            assert!(!text.contains("/usr/local/bin/gedik"), "{entry}");
+        }
     }
 }

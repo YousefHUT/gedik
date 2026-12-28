@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Gedik
-Exec=/usr/local/bin/gedik tray --autostart
+Exec=@PROGRAM@ tray --autostart
 Icon=@ICON@
 NoDisplay=true
 Terminal=false
