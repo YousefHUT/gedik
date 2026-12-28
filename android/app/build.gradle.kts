@@ -4,8 +4,8 @@ plugins {
     id("com.android.application")
 }
 
-/** Telefonların kullandığı işlemci mimarileri. */
-val phoneAbis = listOf("arm64-v8a", "armeabi-v7a")
+/** Yayımlanan pakete giren işlemci mimarileri; sanal telefon için `-Pgedik.abis=x86_64` verilir. */
+val phoneAbis = providers.gradleProperty("gedik.abis").getOrElse("arm64-v8a,armeabi-v7a").split(",")
 
 /** İmza bilgileri depoda tutulmaz; dosyanın yeri `gedik.signing` özelliğiyle verilir. */
 val signing = Properties().apply {
@@ -49,7 +49,10 @@ android {
     }
 
     // Kütüphaneler APK içinde sıkıştırılır; indirme küçülür.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        resources { excludes += listOf("kotlin/**", "META-INF/*.version", "DebugProbesKt.bin") }
+    }
 }
 
 /** Rust çekirdeğini verilen mimariler için derler. */

@@ -1,12 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
+    <style name="App" parent="@android:style/Theme.DeviceDefault">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:colorBackground">@color/ink</item>
+        <item name="android:colorPrimary">@color/ink</item>
         <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/stone</item>
+        <item name="android:textColorSecondary">@color/stone_soft</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:alertDialogTheme">@style/Dialog</item>
+    </style>
+    <style name="Dialog" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog</item>
+        <item name="android:colorBackground">@color/ink_raised</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/stone</item>
+        <item name="android:textColorSecondary">@color/stone_soft</item>
+        <item name="android:buttonBarButtonStyle">@style/DialogButton</item>
+    </style>
+    <style name="DialogButton" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
+        <item name="android:textColor">@color/accent</item>
     </style>
     <style name="Row">
         <item name="android:layout_width">match_parent</item>
@@ -21,11 +37,11 @@
     <style name="RowTitle">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:textColor">@color/text</item>
+        <item name="android:textColor">@color/stone</item>
         <item name="android:textSize">17sp</item>
     </style>
     <style name="RowDetail" parent="RowTitle">
-        <item name="android:textColor">@color/text_soft</item>
+        <item name="android:textColor">@color/stone_soft</item>
         <item name="android:textSize">14sp</item>
     </style>
     <style name="Line">

@@ -12,6 +12,7 @@ import android.text.InputType
 import android.view.View
 import android.view.WindowInsets
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.TextView
 import kotlin.concurrent.thread
 
@@ -120,9 +121,14 @@ class MainActivity : Activity() {
             hint = "example.com"
             setSingleLine()
         }
+        val margin = (24 * resources.displayMetrics.density).toInt()
+        val frame = FrameLayout(this).apply {
+            setPadding(margin, 0, margin, 0)
+            addView(input)
+        }
         AlertDialog.Builder(this)
             .setTitle(R.string.test_title)
-            .setView(input)
+            .setView(frame)
             .setPositiveButton(R.string.test_run) { _, _ -> runTest(input.text.toString()) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()

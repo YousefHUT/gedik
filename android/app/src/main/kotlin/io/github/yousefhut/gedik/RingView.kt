@@ -61,7 +61,7 @@ class RingView(context: Context, attributes: AttributeSet) : View(context, attri
         val radius = 76 * unit
         bounds.set(x - radius, y - radius, x + radius, y + radius)
         ring.strokeWidth = 30 * unit
-        ring.color = context.getColor(if (look == Look.CLOSED) R.color.ring_off else R.color.ring_on)
+        ring.color = context.getColor(if (look == Look.CLOSED) R.color.ring_off else R.color.stone)
         val gap = GAP_DEGREES * opening
         canvas.drawArc(bounds, gap / 2, 360 - gap, false, ring)
         if (opening > 0f) {

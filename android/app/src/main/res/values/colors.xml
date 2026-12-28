@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Renkler uygulama simgesinden gelir; uygulama her zaman koyu temalıdır. -->
 <resources>
     <color name="ink">#14232B</color>
-    <color name="background">#F3F6F7</color>
-    <color name="text">#14232B</color>
-    <color name="text_soft">#51636C</color>
-    <color name="line">#1F14232B</color>
-    <color name="ring_on">#14232B</color>
-    <color name="ring_off">#A9B6BC</color>
-    <color name="accent">#0E9384</color>
-    <color name="trouble">#C98A06</color>
+    <color name="ink_raised">#1D313B</color>
+    <color name="stone">#E9EEF0</color>
+    <color name="stone_soft">#9FB1B9</color>
+    <color name="line">#24E9EEF0</color>
+    <color name="ring_off">#4C626D</color>
+    <color name="accent">#22BFAE</color>
+    <color name="trouble">#F2B632</color>
 </resources>

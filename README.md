@@ -3,7 +3,7 @@
 # Gedik
 
 Sitelerin adresini şifreli DNS'ten alan, bağlantı kurulamayan sitelerde ilk TLS paketini parçalara ayırarak gönderen
-masaüstü aracı. Linux, Windows ve macOS'ta (deneysel) çalışır. Sistem tepsisinden tek tıkla açılıp kapanır; site listesi istemez.
+masaüstü aracı. Linux, Windows ve macOS'ta (deneysel) çalışır; Android sürümü geliştiriliyor. Sistem tepsisinden tek tıkla açılıp kapanır; site listesi istemez.
 
 *Gedik: aralık; dağ geçidi (TDK).*
 
@@ -120,7 +120,17 @@ cargo clippy --all-targets -- -D warnings
 - **macOS:** `assets/macos/bundle.sh` uygulama paketini üretir.
 - `tests/windows/smoke.ps1` ve `tests/macos/smoke.sh` gerçek kurulumu dener; yalnızca geçici makinelerde çalıştır.
 
-İşletim sistemine bağlı kod `src/platform` altındadır; kalan modüller ortaktır.
+- **Android:** Uygulama `android/` klasöründedir. JDK 17, Android SDK/NDK, `cargo-ndk` ve Rust'ın Android hedefleri gerekir:
+
+```bash
+cd android
+./gradlew assembleRelease
+```
+
+  `cargo test --features mobile --test mobile_network`, telefon çekirdeğini gerçek bir VPN arayüzü ve sahte internetle dener.
+
+İşletim sistemine bağlı kod `src/platform` altındadır; kalan modüller ortaktır. Telefon çekirdeği `src/mobile` altındadır
+ve yalnızca `mobile` özelliğiyle derlenir.
 
 Yeni bir bölme yöntemi eklemek için [`SplitStrategy`](src/strategy/mod.rs) uygulanıp `all()` listesine yazılır;
 ortak testler yöntemi kendiliğinden denetler.
