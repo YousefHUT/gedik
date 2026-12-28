@@ -1,0 +1,38 @@
+Categories:
+  - DNS & Hosts
+  - VPN & Proxy
+License: MIT
+AuthorName: YousefHUT
+SourceCode: https://github.com/YousefHUT/gedik
+IssueTracker: https://github.com/YousefHUT/gedik/issues
+Changelog: https://github.com/YousefHUT/gedik/releases
+
+AutoName: Gedik
+
+RepoType: git
+Repo: https://github.com/YousefHUT/gedik.git
+
+Builds:
+  - versionName: 0.1.5
+    versionCode: 105
+    commit: a4047a56ff58e3138be5d0db3ba7ffc63979f06e
+    subdir: android/app
+    sudo:
+      - apt-get update
+      - apt-get install -y build-essential
+    output: build/outputs/apk/release/app-release-unsigned.apk
+    srclibs:
+      - rustup@1.29.4
+    build:
+      - $$rustup$$/rustup-init.sh -y --profile minimal --default-toolchain 1.99.0
+        --target aarch64-linux-android --target armv7-linux-androideabi
+      - source "$HOME/.cargo/env"
+      - cargo install cargo-ndk --version 4.1.2 --locked
+      - export ANDROID_NDK_HOME="$$NDK$$"
+      - gradle --console plain assembleRelease
+    ndk: r30
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+CurrentVersion: 0.1.5
+CurrentVersionCode: 105
