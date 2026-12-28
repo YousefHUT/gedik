@@ -22,7 +22,7 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc
 webpki-roots = "1"
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.32", features = ["net", "socket", "user", "sched"] }
+nix = { version = "0.32", features = ["net", "sched", "signal", "socket", "user"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ksni = "0.4"

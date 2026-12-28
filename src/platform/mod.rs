@@ -13,11 +13,18 @@ mod windows;
 #[cfg(windows)]
 pub use windows::*;
 
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::*;
+
 #[cfg(any(windows, target_os = "macos"))]
 mod desktop_tray;
 #[cfg(unix)]
 pub mod resolv_conf;
 #[cfg(any(windows, test))]
 mod rewrite;
+#[cfg(any(target_os = "macos", test))]
+mod states;
 #[cfg(unix)]
 pub mod unix_channel;

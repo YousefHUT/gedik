@@ -38,7 +38,14 @@ pub fn run_tray(app: App, autostart: bool) -> io::Result<()> {
     };
     let (actions, receiver) = mpsc::unbounded_channel();
     let mut builder = EventLoopBuilder::<Update>::with_user_event();
-    let events = builder.build();
+    #[cfg_attr(windows, expect(unused_mut))]
+    let mut events = builder.build();
+    // macOS'ta uygulama yalnızca menü çubuğunda görünür, Dock'ta yer almaz.
+    #[cfg(target_os = "macos")]
+    tao::platform::macos::EventLoopExtMacOS::set_activation_policy(
+        &mut events,
+        tao::platform::macos::ActivationPolicy::Accessory,
+    );
     let view = ProxyView(events.create_proxy());
     std::thread::spawn(move || {
         runtime.block_on(session.run(&view, receiver, autostart));
