@@ -1,0 +1,19 @@
+[package]
+name = "gedik-android"
+version = "0.1.0"
+edition = "2024"
+description = "Gedik çekirdeğini Android uygulamasına bağlayan kütüphane"
+license = "MIT"
+publish = false
+
+[lib]
+name = "gedik"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+gedik = { path = "../..", features = ["mobile"] }
+jni = { version = "0.22", default-features = false }
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+
+[lints]
+workspace = true

@@ -51,6 +51,7 @@ impl SecureLookup {
         }
         match timeout(ANSWER_TIMEOUT, self.resolver.exchange(query)).await {
             Ok(Ok(reply)) if message::is_success(&reply) => {
+                self.set_pause(None);
                 self.keep(key, reply.clone());
                 Some(reply)
             }
@@ -83,6 +84,17 @@ impl SecureLookup {
     /// Şifreli DNS sunucularının her birini dener.
     pub async fn diagnose(&self) -> Vec<ServerReport> {
         self.resolver.diagnose(&message::build_query(PROBE_NAME, TYPE_A)).await
+    }
+
+    /// Ağ değişince eski bağlantıları bırakır ve şifreli DNS'i hemen yeniden kullanır.
+    pub async fn reset(&self) {
+        self.set_pause(None);
+        self.resolver.reset().await;
+    }
+
+    /// Şifreli DNS'in son denemede cevap verip vermediğini söyler.
+    pub fn is_reachable(&self) -> bool {
+        self.paused_until.lock().expect("kilit bozulmaz").is_none()
     }
 
     /// Şifreli DNS'e ara verilip verilmediğini söyler.
@@ -152,6 +164,9 @@ mod tests {
             }
             Ok(reply)
         }
+
+        /// Bırakılacak bağlantı yoktur.
+        async fn reset(&self) {}
 
         /// Sunucu listesi olmadığı için boş döner.
         async fn diagnose(&self, _: &[u8]) -> Vec<ServerReport> {

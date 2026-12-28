@@ -3,22 +3,11 @@
 use super::Network;
 use crate::firewall::TrafficRedirector;
 use crate::net;
+use crate::resolver::public_servers;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio_rustls::rustls::RootCertStore;
-
-/// Şifreli DNS sunucuları: Cloudflare, Google, Quad9, AdGuard (filtresiz), DNS.SB ve OpenDNS.
-///
-/// Bir ağ bazılarını kapatmış olabilir; bu yüzden farklı şirketlerin sunucuları sıralanır.
-const DOH_SERVERS: [([u8; 4], u16); 6] = [
-    ([1, 1, 1, 1], 443),
-    ([8, 8, 8, 8], 443),
-    ([9, 9, 9, 9], 443),
-    ([94, 140, 14, 140], 443),
-    ([185, 222, 222, 222], 443),
-    ([208, 67, 222, 222], 443),
-];
 
 /// Ağ bilgisini okuyan işlev.
 pub type NetworkReader = Box<dyn Fn() -> Network + Send + Sync>;
@@ -58,7 +47,7 @@ impl DaemonConfig {
             redirector,
             read_network,
             on_ready: Box::new(|| {}),
-            doh_servers: DOH_SERVERS.map(SocketAddr::from).to_vec(),
+            doh_servers: public_servers(),
             roots: net::public_roots(),
         }
     }

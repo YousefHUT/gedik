@@ -8,6 +8,8 @@ const HEADER_LEN: usize = 12;
 pub const TYPE_A: u16 = 1;
 /// IPv6 adresi kaydı.
 pub const TYPE_AAAA: u16 = 28;
+/// HTTPS hizmet bilgisi kaydı.
+pub const TYPE_HTTPS: u16 = 65;
 /// Ek bilgi taşımayan istemcilerin kabul ettiği en uzun UDP cevabı.
 const PLAIN_UDP_LIMIT: usize = 512;
 /// Ek bilgi taşıyan istemciler için güvenli UDP cevap boyu.

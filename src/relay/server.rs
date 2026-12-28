@@ -14,7 +14,7 @@ use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
-use tokio::io::{AsyncWriteExt, copy_bidirectional_with_sizes};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, copy_bidirectional_with_sizes};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 use tokio::time::{sleep, timeout};
@@ -92,10 +92,19 @@ async fn accept_loop(listener: TcpListener, context: Arc<RelayContext>) {
     }
 }
 
-/// Bağlantıyı taşır; site gerektiriyorsa ilk paketi bölerek gönderir.
-async fn serve(mut client: TcpStream, context: &RelayContext) -> io::Result<()> {
+/// Yönlendirilen bağlantının asıl hedefini bulup taşır.
+async fn serve(client: TcpStream, context: &RelayContext) -> io::Result<()> {
     let target = sockets::original_target(&client).await?;
     client.set_nodelay(true)?;
+    serve_client(client, target, context).await
+}
+
+/// Bağlantıyı taşır; site gerektiriyorsa ilk paketi bölerek gönderir.
+pub async fn serve_client(
+    mut client: impl AsyncRead + AsyncWrite + Unpin,
+    target: SocketAddr,
+    context: &RelayContext,
+) -> io::Result<()> {
     let mut received = Vec::new();
     let read = timeout(HELLO_TIMEOUT, read_hello(&mut client, &mut received));
     if let Ok(result) = read.await {

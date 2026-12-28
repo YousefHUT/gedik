@@ -110,6 +110,7 @@ impl Engine {
         self.redirector.apply(&Redirects { dns, relay_v4, relay_v6 }).await?;
         self.forwarders = forwarders;
         self.memory.clear();
+        self.lookup.reset().await;
         self.network = Some(network);
         self.set_state(ServiceState::Checking);
         Ok(true)

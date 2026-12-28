@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="32dp">
+
+            <io.github.yousefhut.gedik.RingView
+                android:id="@+id/ring"
+                android:layout_width="220dp"
+                android:layout_height="220dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless" />
+
+            <TextView
+                android:id="@+id/state"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:accessibilityLiveRegion="polite"
+                android:textColor="@color/text"
+                android:textSize="34sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/detail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="24dp"
+                android:gravity="center"
+                android:textColor="@color/text_soft"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/test" style="@style/Row">
+            <TextView style="@style/RowTitle" android:text="@string/test" />
+        </LinearLayout>
+        <View style="@style/Line" />
+        <LinearLayout android:id="@+id/apps" style="@style/Row">
+            <TextView style="@style/RowTitle" android:text="@string/apps" />
+            <TextView style="@style/RowDetail" android:text="@string/apps_detail" />
+        </LinearLayout>
+        <View style="@style/Line" />
+        <LinearLayout android:id="@+id/always_on" style="@style/Row">
+            <TextView style="@style/RowTitle" android:text="@string/always_on" />
+            <TextView style="@style/RowDetail" android:text="@string/always_on_detail" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

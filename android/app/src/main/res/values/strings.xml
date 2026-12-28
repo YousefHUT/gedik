@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Gedik</string>
+    <string name="state_on">Açık</string>
+    <string name="state_off">Kapalı</string>
+    <string name="detail_off">Açmak için halkaya dokun</string>
+    <string name="detail_direct">Siteler doğrudan açılıyor</string>
+    <string name="detail_split">%1$d alan adı Gedik üzerinden açılıyor</string>
+    <string name="detail_trouble">Şifreli DNS\'e ulaşılamıyor</string>
+    <string name="turn_off">Kapat</string>
+    <string name="notification_channel">Durum</string>
+    <string name="test">Bir siteyi dene</string>
+    <string name="test_title">Hangi site denensin?</string>
+    <string name="test_run">Dene</string>
+    <string name="test_running">Deneniyor…</string>
+    <string name="apps">Dokunulmayan uygulamalar</string>
+    <string name="apps_detail">Seçtiğin uygulamalar Gedik\'i kullanmaz</string>
+    <string name="always_on">Telefon açılınca başlat</string>
+    <string name="always_on_detail">VPN ayarlarında Gedik için “Her zaman açık”ı seç</string>
+    <string name="private_dns_title">Özel DNS açık</string>
+    <string name="private_dns_message">Telefonunda “%1$s” Özel DNS olarak ayarlı. Bu açıkken Gedik siteleri göremez. Ağ ayarlarında Özel DNS\'i “Otomatik” yap.</string>
+    <string name="open_settings">Ayarları aç</string>
+</resources>

@@ -18,6 +18,23 @@ use tokio::time::{sleep, timeout};
 use tokio_rustls::TlsConnector;
 use tokio_rustls::rustls::{CertificateError, Error as TlsError, RootCertStore};
 
+/// Şifreli DNS sunucuları: Cloudflare, Google, Quad9, AdGuard (filtresiz), DNS.SB ve OpenDNS.
+///
+/// Bir ağ bazılarını kapatmış olabilir; bu yüzden farklı şirketlerin sunucuları sıralanır.
+const DOH_SERVERS: [([u8; 4], u16); 6] = [
+    ([1, 1, 1, 1], 443),
+    ([8, 8, 8, 8], 443),
+    ([9, 9, 9, 9], 443),
+    ([94, 140, 14, 140], 443),
+    ([185, 222, 222, 222], 443),
+    ([208, 67, 222, 222], 443),
+];
+
+/// Genel şifreli DNS sunucularını deneme sırasıyla verir.
+pub fn public_servers() -> Vec<SocketAddr> {
+    DOH_SERVERS.map(SocketAddr::from).to_vec()
+}
+
 /// Tek sunucudan cevap için tanınan süre.
 const QUERY_TIMEOUT: Duration = Duration::from_secs(4);
 /// Cevap gelmezse sıradaki sunucunun da denenmesine kadar geçen süre.
@@ -136,6 +153,16 @@ impl Resolver for DohResolver {
                     None => return Err(last_error),
                 },
                 () = sleep(HEAD_START), if waiting.len() > 0 => {}
+            }
+        }
+    }
+
+    /// Her sunucunun açık bağlantısını kapatır.
+    async fn reset(&self) {
+        for server in &self.servers {
+            // Bağlantı şu an kuruluyorsa zaten yeni ağdadır ya da süresi dolunca bırakılır.
+            if let Ok(mut slot) = server.connection.try_lock() {
+                *slot = None;
             }
         }
     }

@@ -18,13 +18,18 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::*;
 
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+pub use android::*;
+
 #[cfg(any(windows, target_os = "macos"))]
 mod desktop_tray;
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "android")))]
 pub mod resolv_conf;
 #[cfg(any(windows, test))]
 mod rewrite;
 #[cfg(any(target_os = "macos", test))]
 mod states;
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "android")))]
 pub mod unix_channel;

@@ -4,5 +4,5 @@ mod forwarder;
 mod lookup;
 pub mod message;
 
-pub use forwarder::Forwarder;
+pub use forwarder::{Forwarder, forward_udp};
 pub use lookup::SecureLookup;

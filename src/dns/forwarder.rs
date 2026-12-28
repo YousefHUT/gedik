@@ -88,7 +88,7 @@ async fn serve_udp(socket: Arc<UdpSocket>, upstream: SocketAddr, lookup: Arc<Sec
 }
 
 /// Soruyu değiştirmeden asıl sunucuya UDP ile sorar.
-async fn forward_udp(upstream: SocketAddr, query: &[u8]) -> io::Result<Vec<u8>> {
+pub async fn forward_udp(upstream: SocketAddr, query: &[u8]) -> io::Result<Vec<u8>> {
     let socket = net::connect_udp(upstream).await?;
     socket.send(query).await?;
     let mut reply = vec![0; MAX_MESSAGE_LEN];

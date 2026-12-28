@@ -3,3 +3,9 @@
 /packaging/aur/*.pkg.tar.*
 /packaging/aur/pkg/
 /packaging/aur/src/
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/app/build/
+/android/app/src/main/jniLibs/
+/android/local.properties
