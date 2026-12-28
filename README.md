@@ -3,28 +3,34 @@
 # Gedik
 
 Sitelerin adresini şifreli DNS'ten alan, bağlantı kurulamayan sitelerde ilk TLS paketini parçalara ayırarak gönderen
-Linux aracı. Sistem tepsisinden tek tıkla açılıp kapanır; site listesi istemez.
+masaüstü aracı. Linux, Windows ve macOS'ta (deneysel) çalışır. Sistem tepsisinden tek tıkla açılıp kapanır; site listesi istemez.
 
 *Gedik: aralık; dağ geçidi (TDK).*
 
-> **English:** Gedik is a Linux tray tool written in Rust. It resolves names over HTTPS and relays outgoing HTTPS
-> connections through a small local process (nftables redirection). Connections are first sent unchanged; if a site
+> **English:** Gedik is a tray tool written in Rust for Linux, Windows and macOS (experimental). It resolves names
+> over HTTPS and relays outgoing HTTPS connections through a small local process. Connections are first sent unchanged; if a site
 > does not answer, the first TLS packet (ClientHello) is split. It does not decrypt traffic, install certificates or
 > use a remote server.
 
 ## Kurulum
 
-systemd, nftables ve polkit gerekir.
+| Sistem | Adımlar |
+|---|---|
+| **Linux** | Arşivi aç, `sudo ./gedik install` çalıştır, uygulama menüsünden **Gedik**'i aç |
+| **Windows 10/11** (x86_64) | Zip'i bir klasöre çıkar, `install.cmd`'yi aç, yönetici onayını ver |
+| **macOS 13+** (deneysel) | **Gedik.app**'i aç, yönetici şifresini gir |
 
-```bash
-cargo build --release
-sudo ./target/release/gedik install
-```
+Güncellemek için aynı adımları yeni sürümle yinele. Kurulumdan sonra açıp kapatmak şifre istemez.
 
-Ardından uygulama menüsünden **Gedik**'i aç. Güncellemek için aynı komutları yeniden çalıştır.
+**Linux:** systemd, nftables ve polkit gerekir. GNOME'da tepsi simgesi AppIndicator eklentisi ister; eklenti yoksa
+menüdeki **Gedik** kaydı doğrudan açma/kapama yapar.
 
-GNOME'da tepsi simgesi için AppIndicator eklentisi gerekir. Eklenti yoksa menüdeki **Gedik** kaydı doğrudan
-açma/kapama yapar.
+**Windows:** Paket imzalı değildir, SmartScreen uyarabilir. Trafiği yönlendiren
+[WinDivert](https://github.com/basil00/WinDivert) sürücüsünü bazı antivirüsler şüpheli gösterir. Antivirüsünü kapatma;
+dosyaların özetini yayımlanan `SHA256SUMS.txt` ile karşılaştır.
+
+**macOS:** Uygulama Apple tarafından onaylanmamıştır. İlk açılışta **Sistem Ayarları → Gizlilik ve Güvenlik**
+bölümünden izin vermen gerekir. Bu sürüm yalnızca otomatik testlerle denendi.
 
 ## Kullanım
 
@@ -48,7 +54,8 @@ gedik exclude add example.com   # bu siteye ve alt alan adlarına dokunma
 gedik off
 ```
 
-Kaldırmak için: `sudo gedik uninstall`
+Kaldırmak için: `gedik uninstall` (Linux'ta `sudo` ile). Windows'ta komutun tam yolu
+`"C:\Program Files\Gedik\gedik.exe"` olur.
 
 ## Nasıl çalışır?
 
@@ -61,16 +68,18 @@ uygulama ──HTTPS──▶ Gedik ──olduğu gibi──▶ site
 
 1. Genel internet adları Cloudflare, Google veya Quad9'a HTTPS ile sorulur. Yerel adlar ve şifreli DNS'in bilmediği
    adlar sistemin DNS sunucusuna bırakılır.
-2. nftables, genel internete giden 443/TCP bağlantılarını yerel aktarıcıya verir. Yerel ağ adresleri yönlenmez.
+2. Genel internete giden 443/TCP bağlantıları yerel aktarıcıya verilir: Linux'ta nftables, Windows'ta WinDivert,
+   macOS'ta pf ile. Yerel ağ adresleri yönlenmez.
 3. Aktarıcı ilk paketi önce olduğu gibi gönderir. Karşı taraf bağlantıyı keser veya 1,5 saniye susarsa dokuz bölme
    yöntemi aynı anda denenir. Çalışan yöntem o alan adı için bellekte tutulur, sonraki bağlantılar beklemez.
 
 ## Güvenlik ve gizlilik
 
 - Şifreleme uygulama ile site arasında kalır. Gedik içeriği okuyamaz, sertifika kurmaz.
-- Servis yetkisiz bir kullanıcıyla ve yalnızca `CAP_NET_ADMIN` yetkisiyle çalışır.
-- Kapanınca veya çökünce ağ kuralları silinir. `/etc/hosts` ve tarayıcı ayarları değişmez.
-- Şifresiz aç/kapa izni yalnızca kuran kullanıcıya ve yalnızca `gedik.service` için verilir.
+- Linux'ta servis yetkisiz bir kullanıcıyla ve yalnızca `CAP_NET_ADMIN` yetkisiyle çalışır. Windows ve macOS'ta
+  sistem servisi haklarıyla çalışır.
+- Kapanınca veya çökünce yönlendirme kalkar. `hosts` dosyası ve tarayıcı ayarları değişmez.
+- Şifresiz aç/kapa izni yalnızca kuran kullanıcıya ve yalnızca Gedik servisi için verilir.
 - Telemetri yoktur; ziyaret edilen adlar diske veya günlüğe yazılmaz.
 - DNS soruları internet sağlayıcısı yerine yukarıdaki DNS şirketlerine gider.
 
@@ -79,7 +88,8 @@ uygulama ──HTTPS──▶ Gedik ──olduğu gibi──▶ site
 - Yalnızca bu bilgisayardaki TCP bağlantıları işlenir; sesli görüşme gibi UDP trafiği işlenmez.
 - IP adresini gizlemez, VPN değildir.
 - Şirket ağı aynı adı içeride farklı bir adrese yönlendiriyorsa o adı `gedik exclude add` ile dışarıda bırak.
-- Belirli bir ağ kartına sabitlenmiş (`SO_BINDTODEVICE`) uygulamaların bağlantıları kurulamayabilir.
+- Linux'ta belirli bir ağ kartına sabitlenmiş (`SO_BINDTODEVICE`) uygulamaların bağlantıları kurulamayabilir.
+- macOS'ta bazı VPN'ler açıkken yönlendirme çalışmayabilir.
 - Her ağda sonuç vereceğinin garantisi yoktur.
 
 Kullanıldığı yerdeki kurallara uymak kullanıcının sorumluluğundadır.
@@ -87,16 +97,23 @@ Kullanıldığı yerdeki kurallara uymak kullanıcının sorumluluğundadır.
 ## Geliştirme
 
 ```bash
-cargo test                      # kök yetkisi gerekmez
+cargo test                      # Linux'ta kök yetkisi gerekmez
 cargo clippy --all-targets -- -D warnings
 ```
 
-`tests/isolated_network.rs`, ayrı bir ağ alanında sahte bir internet kurar ve Gedik'i gerçek ağa dokunmadan uçtan
-uca dener. `unshare`, `iproute2`, `iptables` ve `nftables` ister.
+- **Linux:** `tests/isolated_network.rs`, ayrı bir ağ alanında sahte bir internet kurar ve Gedik'i gerçek ağa dokunmadan
+  uçtan uca dener. `unshare`, `iproute2`, `iptables` ve `nftables` ister.
+- **Windows:** `tests/windows/fetch-windivert.ps1` sürücüyü indirir; `WINDIVERT_PATH` onun klasörünü göstermelidir.
+  Tepsi programı `--features tray-program` ile derlenir.
+- **macOS:** `assets/macos/bundle.sh` uygulama paketini üretir.
+- `tests/windows/smoke.ps1` ve `tests/macos/smoke.sh` gerçek kurulumu dener; yalnızca geçici makinelerde çalıştır.
+
+İşletim sistemine bağlı kod `src/platform` altındadır; kalan modüller ortaktır.
 
 Yeni bir bölme yöntemi eklemek için [`SplitStrategy`](src/strategy/mod.rs) uygulanıp `all()` listesine yazılır;
 ortak testler yöntemi kendiliğinden denetler.
 
 ## Lisans
 
-[MIT](LICENSE)
+[MIT](LICENSE). Windows paketindeki WinDivert ayrı bir projedir ve LGPLv3/GPLv2 ile dağıtılır; `windivert` Rust
+kütüphanesi LGPL-3.0 lisanslıdır.

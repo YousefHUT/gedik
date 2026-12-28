@@ -1,6 +1,6 @@
 # Gedik: Windows ve macOS taşıma tasarımı
 
-Tarih: 2026-12-28 · Durum: onay bekliyor · Temel: [Linux tasarımı](2026-12-28-gedik-design.md)
+Tarih: 2026-12-28 · Durum: onaylandı · Temel: [Linux tasarımı](2026-12-28-gedik-design.md)
 
 "(karar)" ile işaretlenenler tasarımda yapılan seçimlerdir.
 
@@ -17,11 +17,14 @@ kendiliğinden çalışma, sertifika kurmama, kapanınca iz bırakmama.
 | Trait | Linux (var) | Windows | macOS |
 |---|---|---|---|
 | `TrafficRedirector` | nftables | WinDivert | pf |
-| `OriginalTarget` | `SO_ORIGINAL_DST` | WinDivert bağlantı tablosu | `pfctl -s state` |
+| `sockets` | `SO_ORIGINAL_DST` | Çevrilen paketin gönderen adresi | `pfctl -s state` |
 | `ServiceController` | systemd | Windows hizmeti | launchd |
-| `ControlChannel` | Unix soketi | adlandırılmış kanal | Unix soketi |
-| `Installer` | systemd + polkit | hizmet + erişim izni | launchd + uygulama paketi |
+| `channel` | Unix soketi | Yerel TCP ve dosyadaki anahtar | Unix soketi |
+| `install` | systemd + polkit | hizmet + erişim izni | launchd + uygulama paketi |
 | `TrayView` | ksni | tray-icon | tray-icon |
+
+Adlandırılmış kanalın erişim izni `unsafe` kod istediği için Windows'ta yerel TCP seçildi. Kapı ve rastgele anahtar
+yalnızca sistemin, yöneticilerin ve kuran kullanıcının okuyabildiği dosyadadır.
 
 ## Yaklaşımlar
 
@@ -45,8 +48,8 @@ kendiliğinden çalışma, sertifika kurmama, kapanınca iz bırakmama.
 
 ## macOS
 
-- **Yönlendirme:** Ayrı bir pf çapasında (`gedik`) `route-to lo0` ve `rdr`. Servis `_gedik` kullanıcısıyla çalışır ve
-  kurallar bu kullanıcıyı hariç tutar.
+- **Yönlendirme:** Ayrı bir pf çapasında (`gedik`) `route-to lo0` ve `rdr`. Servis pf'yi yönetebilmek için kök kullanıcıyla,
+  ama `_gedik` grubuyla çalışır; kurallar bu grubu hariç tutar.
 - **Çökme:** pf kuralları süreçten bağımsız yaşar. Kökte çalışan küçük bir gözcü, servis bitince çapayı boşaltır.
 - **Aç/kapa:** launchd işi hep yüklü kalır, kapalıyken kural yazmaz. Tepsi, soketten "aç" veya "kapat" ister.
 - **Dağıtım:** Apple Silicon ve Intel için `Gedik.app`. Apple geliştirici hesabı olmadığından noter onayı yoktur; ilk
@@ -62,8 +65,9 @@ kendiliğinden çalışma, sertifika kurmama, kapanınca iz bırakmama.
 ## Test
 
 - **Birim testleri:** Üç sistemde GitHub Actions.
-- **Windows:** Sanal makinede kurulum, aç/kapa, çökme, Firefox. Taklit ağ için hedef makinede ilk paketi düşüren
-  ayrı bir Linux ağ alanı kullanılır.
+- **Windows:** GitHub Actions'ın Windows makinesinde kurulum, yönetici olmayan kullanıcıyla aç/kapa, çökme ve kaldırma.
+  Sorunlu ağ, site adını bütün taşıyan paketleri ve şifresiz DNS'i düşüren ikinci bir WinDivert süreciyle taklit edilir.
+  Tepsi görünümü ve Firefox sanal makinede denenir.
 - **macOS:** Elde Mac yoksa yalnızca GitHub Actions'ın macOS makinesi: derleme, pf yönlendirmesi, kurulum ve kaldırma.
   Tepsi görünümü ve gerçek ağ denenmeden sürüm "deneysel" olarak yayımlanır.
 - Denenmeyen hiçbir şey README'de çalışıyor diye yazılmaz.
