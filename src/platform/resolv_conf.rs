@@ -59,8 +59,9 @@ mod tests {
     #[test]
     fn skips_stubs_and_duplicates() {
         let text = "# x\nnameserver 127.0.0.53\nnameserver 192.0.2.1\nnameserver 192.0.2.1\n\
-                    nameserver fe80::1%lo\nnameserver 100.100.100.100\nnameserver bad\noptions edns0\n";
-        let servers = parse(text);
+                    nameserver fe80::1%LOOPBACK\nnameserver 100.100.100.100\nnameserver bad\noptions edns0\n";
+        let loopback = if cfg!(target_os = "macos") { "lo0" } else { "lo" };
+        let servers = parse(&text.replace("LOOPBACK", loopback));
         assert_eq!(servers.len(), 2);
         assert_eq!(servers[0], "192.0.2.1:53".parse().unwrap());
         assert!(servers[1].is_ipv6());
