@@ -1,6 +1,7 @@
 //! Yönlendirilen bağlantıları karşılayan sunucu.
 
 use super::dial::{DialError, Dialed, dial, read_hello};
+use super::handshake::relay_first_reply;
 use super::memory::StrategyMemory;
 use crate::dns::SecureLookup;
 use crate::domain::SiteList;
@@ -104,8 +105,8 @@ async fn serve(mut client: TcpStream, context: &RelayContext) -> io::Result<()> 
         .filter(|hello| !context.exclusions.read().expect("kilit bozulmaz").covers(hello.host()));
     let mut server = match hello {
         Some(hello) => {
-            let dialed = open(target, Arc::new(hello), context).await?;
-            client.write_all(&dialed.first_reply).await?;
+            let mut dialed = open(target, Arc::new(hello), context).await?;
+            relay_first_reply(&mut client, &mut dialed).await?;
             dialed.stream
         }
         None => {

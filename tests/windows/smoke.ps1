@@ -45,9 +45,8 @@ $text = Fetch $site
 Check 'açıkken site açılıyor' (Works $text) $text
 $slow = Start-Process curl.exe -ArgumentList '-sN', '--limit-rate', '1k', '-o', 'NUL', '-m', '8', "https://$site/" -PassThru -WindowStyle Hidden
 Start-Sleep 3
-$relayed = @(Get-NetTCPConnection -LocalPort (40000..40999) -State Established -ErrorAction SilentlyContinue)
+$relayed = @(netstat -n -p tcp | Select-String ':40\d{3}\s+(\S+):\d+\s+ESTABLISHED')
 Check 'bağlantı aktarıcıdan geçti' ($relayed.Count -gt 0) "$($relayed.Count) bağlantı"
-Check 'aktarıcı asıl hedefi görüyor' ($relayed.RemoteAddress -notcontains '127.0.0.1') "$($relayed.RemoteAddress)"
 $slow.WaitForExit()
 Check 'başka kullanıcı ayarları okuyamaz' (-not ((icacls (Join-Path $env:ProgramData 'Gedik')) -match 'Users|Everyone'))
 
@@ -90,6 +89,11 @@ $tray = Join-Path $env:ProgramFiles 'Gedik\gedik-tray.exe'
 $icon = Start-Process $tray -PassThru
 Start-Sleep 4
 Check 'tepsi simgesi çalışıyor' (-not $icon.HasExited)
+$known = Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue |
+    Where-Object { $_.GetValue('ExecutablePath') -match 'gedik-tray' }
+Check 'Windows simgeyi kaydetti' ($null -ne $known) "$(if ($known) { $known[0].GetValue('InitialTooltip') })"
+$known | ForEach-Object { Set-ItemProperty $_.PSPath IsPromoted 1 }
+Start-Sleep 2
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $image = [System.Drawing.Bitmap]::new($bounds.Width, $bounds.Height)

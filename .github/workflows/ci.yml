@@ -27,7 +27,26 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
 
-  windows:
+  windows-check:
+    runs-on: windows-latest
+    env:
+      WINDIVERT_PATH: ${{ github.workspace }}\windivert
+      AWS_LC_SYS_PREBUILT_NASM: 1
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable && rustup default stable && rustup component add clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-check-${{ hashFiles('Cargo.lock') }}
+      - run: ./tests/windows/fetch-windivert.ps1 -Destination windivert
+      - run: Copy-Item windivert/WinDivert.dll, windivert/WinDivert64.sys (New-Item -ItemType Directory -Force target/debug/deps)
+      - run: cargo clippy --all-targets --locked --features tray-program -- -D warnings
+      - run: cargo test --lib --locked
+
+  windows-install:
     runs-on: windows-latest
     env:
       WINDIVERT_PATH: ${{ github.workspace }}\windivert
@@ -42,9 +61,6 @@ jobs:
             target
           key: windows-${{ hashFiles('Cargo.lock') }}
       - run: ./tests/windows/fetch-windivert.ps1 -Destination windivert
-      - run: Copy-Item windivert/WinDivert.dll, windivert/WinDivert64.sys (New-Item -ItemType Directory -Force target/debug/deps)
-      - run: cargo clippy --all-targets --locked --features tray-program -- -D warnings
-      - run: cargo test --lib --locked
       - run: cargo build --release --locked --features tray-program --bins --examples
       - name: Package
         run: |
@@ -64,10 +80,11 @@ jobs:
           path: windows-*.png
 
   macos:
-    runs-on: macos-15
+    # Apple işlemcili makineler dolu olabildiği için Intel makine kullanılır; paket iki işlemci için de üretilir.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable && rustup default stable && rustup component add clippy && rustup target add x86_64-apple-darwin
+      - run: rustup update stable && rustup default stable && rustup component add clippy && rustup target add aarch64-apple-darwin
       - uses: actions/cache@v4
         with:
           path: |
@@ -77,10 +94,10 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --lib --locked
       - run: cargo build --release --locked --bin gedik
-      - run: cargo build --release --locked --bin gedik --target x86_64-apple-darwin
-      - run: ./assets/macos/bundle.sh target/release/gedik package/arm64
-      - run: ./assets/macos/bundle.sh target/x86_64-apple-darwin/release/gedik package/x86_64
-      - run: ./tests/macos/smoke.sh package/arm64/Gedik.app
+      - run: cargo build --release --locked --bin gedik --target aarch64-apple-darwin
+      - run: ./assets/macos/bundle.sh target/release/gedik package/x86_64
+      - run: ./assets/macos/bundle.sh target/aarch64-apple-darwin/release/gedik package/arm64
+      - run: ./tests/macos/smoke.sh package/x86_64/Gedik.app
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -90,7 +107,7 @@ jobs:
             tray.png
 
   build:
-    needs: [linux, windows, macos]
+    needs: [linux, windows-check, windows-install, macos]
     if: startsWith(github.ref, 'refs/tags/v')
     strategy:
       matrix:

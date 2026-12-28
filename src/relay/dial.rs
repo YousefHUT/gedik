@@ -67,13 +67,17 @@ pub async fn read_hello(
     bytes: &mut Vec<u8>,
 ) -> io::Result<()> {
     loop {
-        let undecided = bytes.len() < crate::tls::RECORD_HEADER_LEN
-            && bytes.first().is_none_or(|first| *first == HANDSHAKE_RECORD);
-        let complete = record_end(bytes).is_none_or(|end| bytes.len() >= end);
-        if (!undecided && complete) || stream.read_buf(bytes).await? == 0 {
+        if is_hello_complete(bytes) || stream.read_buf(bytes).await? == 0 {
             return Ok(());
         }
     }
+}
+
+/// İlk kaydın bittiğini veya baytların TLS olmadığını söyler; iki durumda da okumaya gerek kalmaz.
+pub fn is_hello_complete(bytes: &[u8]) -> bool {
+    let undecided = bytes.len() < crate::tls::RECORD_HEADER_LEN
+        && bytes.first().is_none_or(|first| *first == HANDSHAKE_RECORD);
+    !undecided && record_end(bytes).is_none_or(|end| bytes.len() >= end)
 }
 
 /// Önce `first` yöntemini dener; karşı taraf keser veya susarsa `others` hep birlikte denenir.

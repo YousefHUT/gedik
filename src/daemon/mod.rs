@@ -31,6 +31,8 @@ pub async fn run(config: DaemonConfig, shutdown: impl Future<Output = ()>) -> io
     let (sender, receiver) = mpsc::channel(8);
     let control = control::serve(&endpoint, owner, engine.reporter(), sender);
     let result = tokio::select! {
+        // Kontrol kanalı, servis hazır olduğunu bildirmeden önce açılmalı.
+        biased;
         result = control => result,
         result = supervise(engine, receiver, on_ready) => result,
         () = shutdown => Ok(()),

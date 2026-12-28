@@ -1,13 +1,14 @@
 //! Yöntemleri doğrulanmış TLS bağlantısıyla sınama.
 
 use super::dial::{dial, read_hello};
+use super::handshake::relay_first_reply;
 use crate::strategy::SplitStrategy;
 use crate::tls::ClientHello;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncWriteExt, DuplexStream, copy_bidirectional, duplex};
+use tokio::io::{DuplexStream, copy_bidirectional, duplex};
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
@@ -82,7 +83,7 @@ async fn carry(
     read_hello(&mut client, &mut received).await?;
     let hello = ClientHello::parse(received).ok_or(io::ErrorKind::InvalidData)?;
     let mut dialed = dial(address, Arc::new(hello), strategy, &[]).await?;
-    client.write_all(&dialed.first_reply).await?;
+    relay_first_reply(&mut client, &mut dialed).await?;
     copy_bidirectional(&mut client, &mut dialed.stream).await?;
     Ok(())
 }

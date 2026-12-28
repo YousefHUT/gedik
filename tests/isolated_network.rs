@@ -24,7 +24,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::oneshot;
 use tokio::time::timeout;
-use tokio_rustls::rustls::crypto::aws_lc_rs;
+use tokio_rustls::rustls::crypto::{CryptoProvider, aws_lc_rs};
 use tokio_rustls::rustls::pki_types::PrivateKeyDer;
 use tokio_rustls::rustls::{RootCertStore, ServerConfig, ServerConnection, Stream};
 use tokio_rustls::{TlsAcceptor, TlsConnector};
@@ -41,6 +41,8 @@ const SITE_V4: &str = "203.0.113.10";
 const SLOW_V4: &str = "203.0.113.20";
 /// Bağlantısı kesilen sitenin adresi.
 const CUT_V4: &str = "203.0.113.30";
+/// İlk paketi ikinci kez isteyen sitenin adresi.
+const RETRY_V4: &str = "203.0.113.40";
 /// Hiç açılmayan IPv6 adresi.
 const BROKEN_V6: &str = "2001:db8:2::dead";
 /// Geç cevap veren sitenin gecikmesi.
@@ -69,7 +71,7 @@ in_world() { ip netns exec world "$@"; }
 in_world ip link set lo up
 in_world ip addr add 192.0.2.1/24 dev world0
 in_world ip addr add 2001:db8:1::1/64 dev world0 nodad
-for a in 203.0.113.10 203.0.113.20 203.0.113.30 203.0.113.53 203.0.113.99; do in_world ip addr add $a/32 dev lo; done
+for a in 203.0.113.10 203.0.113.20 203.0.113.30 203.0.113.40 203.0.113.53 203.0.113.99; do in_world ip addr add $a/32 dev lo; done
 in_world ip addr add 2001:db8:2::10/128 dev lo nodad
 in_world ip link set world0 up
 ip route add default via 192.0.2.1
@@ -77,6 +79,7 @@ ip route add default via 2001:db8:1::1
 drop="-p tcp --dport 443 -m string --string picked.com --algo bm -j DROP"
 in_world iptables -A INPUT -d 203.0.113.10 $drop
 in_world ip6tables -A INPUT -d 2001:db8:2::10 $drop
+in_world iptables -A INPUT -d 203.0.113.40 -p tcp --dport 443 -m string --string retry.com --algo bm -j DROP
 in_world ip addr add 2001:db8:2::dead/128 dev lo nodad
 in_world ip6tables -A INPUT -d 2001:db8:2::dead -p tcp -j REJECT --reject-with tcp-reset
 in_world iptables -A INPUT -d 203.0.113.30 -p tcp --dport 443 -m string --string cut.com --algo bm \
@@ -104,12 +107,13 @@ fn inside() {
     assert!(Command::new("sh").args(["-c", SETUP]).status().unwrap().success());
     let certificates = Certificates::generate();
     let (ready_sender, ready) = std::sync::mpsc::channel();
-    let (sites, secure_dns) = (certificates.sites.clone(), certificates.secure_dns.clone());
+    let (sites, retrying) = (certificates.sites.clone(), certificates.retrying.clone());
+    let secure_dns = certificates.secure_dns.clone();
     std::thread::spawn(move || {
         let world = std::fs::File::open("/run/netns/world").unwrap();
         nix::sched::setns(world, nix::sched::CloneFlags::CLONE_NEWNET).unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        runtime.block_on(serve_world(sites, secure_dns, ready_sender));
+        runtime.block_on(serve_world(sites, retrying, secure_dns, ready_sender));
     });
     ready.recv().unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -122,6 +126,8 @@ struct Certificates {
     roots: RootCertStore,
     /// Sitelerin sunucu ayarı.
     sites: Arc<ServerConfig>,
+    /// Yalnızca istemcinin baştan önermediği anahtar türünü kabul eden sitenin sunucu ayarı.
+    retrying: Arc<ServerConfig>,
     /// Şifreli DNS'in sunucu ayarı.
     secure_dns: Arc<ServerConfig>,
 }
@@ -132,34 +138,36 @@ impl Certificates {
         let mut params = CertificateParams::new(Vec::new()).unwrap();
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         let issuer = CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap();
-        let server = |names: &[&str]| {
+        let server = |names: &[&str], provider: CryptoProvider| {
             let key = KeyPair::generate().unwrap();
             let names = names.iter().map(ToString::to_string).collect::<Vec<_>>();
             let certificate =
                 CertificateParams::new(names).unwrap().signed_by(&key, &issuer).unwrap();
             let key = PrivateKeyDer::try_from(key.serialize_der()).unwrap();
-            let mut config =
-                ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
-                    .with_safe_default_protocol_versions()
-                    .unwrap()
-                    .with_no_client_auth()
-                    .with_single_cert(vec![certificate.der().clone()], key)
-                    .unwrap();
+            let mut config = ServerConfig::builder_with_provider(Arc::new(provider))
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(vec![certificate.der().clone()], key)
+                .unwrap();
             config.alpn_protocols = vec![b"h2".to_vec()];
             Arc::new(config)
         };
         let mut roots = RootCertStore::empty();
         roots.add(issuer.der().clone()).unwrap();
         Self {
-            sites: server(&[
-                "picked.com",
-                "*.picked.com",
-                "plain.com",
-                "slow.com",
-                "cut.com",
-                "half.com",
-            ]),
-            secure_dns: server(&["203.0.113.53"]),
+            sites: server(
+                &["picked.com", "*.picked.com", "plain.com", "slow.com", "cut.com", "half.com"],
+                aws_lc_rs::default_provider(),
+            ),
+            retrying: server(
+                &["retry.com"],
+                CryptoProvider {
+                    kx_groups: vec![aws_lc_rs::kx_group::SECP256R1],
+                    ..aws_lc_rs::default_provider()
+                },
+            ),
+            secure_dns: server(&["203.0.113.53"], aws_lc_rs::default_provider()),
             roots,
         }
     }
@@ -168,6 +176,7 @@ impl Certificates {
 /// Sahte internetin bütün sunucularını çalıştırır.
 async fn serve_world(
     sites: Arc<ServerConfig>,
+    retrying: Arc<ServerConfig>,
     secure_dns: Arc<ServerConfig>,
     ready: std::sync::mpsc::Sender<()>,
 ) {
@@ -177,6 +186,7 @@ async fn serve_world(
     serve_pages(SITE_V4, sites.clone(), Duration::ZERO);
     serve_pages(SITE_V6, sites.clone(), Duration::ZERO);
     serve_pages(CUT_V4, sites.clone(), Duration::ZERO);
+    serve_pages(RETRY_V4, retrying, Duration::ZERO);
     serve_pages(SLOW_V4, sites, SLOWNESS);
     serve_pages(WRONG_V4, secure_dns.clone(), Duration::ZERO);
     ready.send(()).unwrap();
@@ -264,6 +274,7 @@ fn right_answer(query: &[u8]) -> Vec<u8> {
         ("missing.com", _) => None,
         ("slow.com", TYPE_A) => Some(SLOW_V4),
         ("cut.com", TYPE_A) => Some(CUT_V4),
+        ("retry.com", TYPE_A) => Some(RETRY_V4),
         ("half.com", TYPE_AAAA) => Some(BROKEN_V6),
         (_, TYPE_A) => Some(SITE_V4),
         ("picked.com" | "www.picked.com", TYPE_AAAA) => Some(SITE_V6),
@@ -416,13 +427,17 @@ async fn scenario(roots: RootCertStore) {
     assert!(start.elapsed() < Duration::from_secs(1), "ikinci bağlantı beklememeli");
     assert_eq!(open("cut.com", CUT_V4, &connector).await.unwrap(), PAGE);
     assert_eq!(split_domains(&socket).await, 2);
+    assert_eq!(open("retry.com", RETRY_V4, &connector).await.unwrap(), PAGE, "ikinci ilk paket");
+    assert_eq!(split_domains(&socket).await, 3);
     assert!(quic_is_refused(SITE_V4).await);
     assert!(!quic_is_refused(SLOW_V4).await);
     assert_eq!(open("half.com", BROKEN_V6, &connector).await.unwrap(), PAGE);
 
     println!("-- açık: site denemesi");
     assert_eq!(test_site(&socket, "plain.com").await, SiteTest::Direct);
-    assert!(matches!(test_site(&socket, "picked.com").await, SiteTest::Split(_)));
+    for host in ["picked.com", "retry.com"] {
+        assert!(matches!(test_site(&socket, host).await, SiteTest::Split(_)), "{host}");
+    }
     assert_eq!(test_site(&socket, "missing.com").await, SiteTest::NoAddress);
 
     println!("-- açık: dokunulmayan site");
