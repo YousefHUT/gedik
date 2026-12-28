@@ -57,6 +57,11 @@ jobs:
         with:
           name: gedik-windows-x86_64
           path: package
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshots
+          path: windows-*.png
 
   macos:
     runs-on: macos-15

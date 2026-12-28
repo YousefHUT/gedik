@@ -85,6 +85,26 @@ Check 'hizmet kendiliğinden geri geldi' ((Get-Service Gedik).Status -eq 'Runnin
 $text = Fetch $site
 Check 'geri gelince site açılıyor' (Works $text) $text
 
+Write-Host '-- tepsi ve Firefox'
+$tray = Join-Path $env:ProgramFiles 'Gedik\gedik-tray.exe'
+$icon = Start-Process $tray -PassThru
+Start-Sleep 4
+Check 'tepsi simgesi çalışıyor' (-not $icon.HasExited)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$image = [System.Drawing.Bitmap]::new($bounds.Width, $bounds.Height)
+try { [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size); $image.Save("$PWD\windows-tray.png") }
+catch { Write-Host "ekran görüntüsü alınamadı: $_" }
+$firefox = Join-Path $env:ProgramFiles 'Mozilla Firefox\firefox.exe'
+$profile = New-Item -ItemType Directory -Force (Join-Path $env:TEMP 'gedik-firefox')
+$page = Start-Process $firefox -ArgumentList '--headless', '--no-remote', '--profile', $profile, '--window-size', '1200,800', '--screenshot', "$PWD\windows-firefox.png", 'https://www.rust-lang.org/' -PassThru
+$page.WaitForExit(60000) | Out-Null
+Check 'Firefox sayfayı açtı' ((Test-Path windows-firefox.png) -and (Get-Item windows-firefox.png).Length -gt 20000)
+Start-Process $tray -Wait
+Check 'ikinci tıklama kapattı' ((Get-Service Gedik).Status -eq 'Stopped')
+Start-Process $tray -Wait
+Check 'üçüncü tıklama açtı' ((Get-Service Gedik).Status -eq 'Running')
+
 Write-Host '-- kaldırma'
 & $gedik uninstall
 Check 'kaldırma' ($LASTEXITCODE -eq 0)

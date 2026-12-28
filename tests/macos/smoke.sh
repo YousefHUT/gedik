@@ -43,6 +43,8 @@ text="$(fetch $site)"; works "$text"; check "geri gelince site açılıyor" $? "
 /Applications/Gedik.app/Contents/MacOS/gedik tray & tray=$!
 sleep 5; kill -0 $tray; check "menü çubuğu simgesi çalışıyor" $?
 screencapture -x tray.png || true
+gedik tray; out="$(gedik status)"; [ "$out" = Kapalı ]; check "ikinci tıklama kapattı" $? "$out"
+gedik tray; out="$(gedik status)"; [[ "$out" == Açık* ]]; check "üçüncü tıklama açtı" $? "$out"
 kill $tray
 
 out="$(sudo gedik uninstall 2>&1)"; check "kaldırma" $? "$out"
