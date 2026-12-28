@@ -6,4 +6,4 @@ mod status;
 
 pub use host::{HostError, HostName};
 pub use sites::SiteList;
-pub use status::{ServiceState, SiteTest, StatusReport};
+pub use status::{ServerReport, ServiceState, SiteTest, StatusReport};

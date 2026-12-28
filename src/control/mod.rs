@@ -4,7 +4,7 @@ mod client;
 mod server;
 mod service;
 
-use crate::domain::{SiteTest, StatusReport};
+use crate::domain::{ServerReport, SiteTest, StatusReport};
 use serde::{Deserialize, Serialize};
 
 pub use client::request;
@@ -27,6 +27,8 @@ pub enum Request {
 pub struct Reply {
     /// Güncel durum.
     pub status: StatusReport,
+    /// Şifreli DNS'e ulaşılamıyorsa sunucuların ayrı ayrı sonucu.
+    pub servers: Vec<ServerReport>,
     /// Site denemesi istendiyse sonucu.
     pub test: Option<SiteTest>,
 }

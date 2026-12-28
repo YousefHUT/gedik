@@ -52,7 +52,7 @@ bölümünden izin vermen gerekir. Bu sürüm yalnızca otomatik testlerle denen
 |---|---|
 | Bütün halka | Kapalı |
 | Aralıklı halka, turkuaz çizgi | Açık |
-| Aralıklı halka, sarı çizgi | Bağlantı sorunu var |
+| Aralıklı halka, sarı çizgi | Şifreli DNS'e ulaşılamıyor; `gedik test` nedenini gösterir |
 
 Terminalden:
 
@@ -77,7 +77,7 @@ uygulama ──HTTPS──▶ Gedik ──olduğu gibi──▶ site
                           └─cevap yoksa, parçalı ilk paket──▶ site
 ```
 
-1. Genel internet adları Cloudflare, Google veya Quad9'a HTTPS ile sorulur. Yerel adlar ve şifreli DNS'in bilmediği
+1. Genel internet adları Cloudflare, Google, Quad9, AdGuard, DNS.SB veya OpenDNS'e HTTPS ile sorulur. Yerel adlar ve şifreli DNS'in bilmediği
    adlar sistemin DNS sunucusuna bırakılır.
 2. Genel internete giden 443/TCP bağlantıları yerel aktarıcıya verilir: Linux'ta nftables, Windows'ta WinDivert,
    macOS'ta pf ile. Yerel ağ adresleri yönlenmez.

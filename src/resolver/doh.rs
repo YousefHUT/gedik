@@ -1,6 +1,7 @@
 //! HTTPS üzerinden DNS (RFC 8484).
 
 use super::Resolver;
+use crate::domain::ServerReport;
 use crate::net;
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -12,12 +13,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::Mutex;
-use tokio::time::timeout;
+use tokio::task::JoinSet;
+use tokio::time::{sleep, timeout};
 use tokio_rustls::TlsConnector;
-use tokio_rustls::rustls::RootCertStore;
+use tokio_rustls::rustls::{CertificateError, Error as TlsError, RootCertStore};
 
 /// Tek sunucudan cevap için tanınan süre.
-const QUERY_TIMEOUT: Duration = Duration::from_secs(2);
+const QUERY_TIMEOUT: Duration = Duration::from_secs(4);
+/// Cevap gelmezse sıradaki sunucunun da denenmesine kadar geçen süre.
+const HEAD_START: Duration = Duration::from_millis(400);
 /// DNS mesajının HTTP içindeki türü.
 const MESSAGE_TYPE: &str = "application/dns-message";
 /// Kabul edilen en kısa ve en uzun DNS mesajı.
@@ -27,16 +31,59 @@ const MESSAGE_LEN: std::ops::RangeInclusive<usize> = 12..=65_535;
 struct Server {
     /// Sunucunun adresi.
     address: SocketAddr,
+    /// Sertifikaları doğrulayan TLS bağlayıcısı.
+    connector: TlsConnector,
     /// Bütün soruların paylaştığı HTTP/2 bağlantısı.
     connection: Mutex<Option<SendRequest<Bytes>>>,
 }
 
-/// Sunucuları sırayla deneyen şifreli DNS istemcisi.
+impl Server {
+    /// Süresi içinde cevap almaya çalışır; cevap gelmezse bağlantıyı bir daha kullanmaz.
+    async fn answer(&self, query: Bytes) -> io::Result<Vec<u8>> {
+        match timeout(QUERY_TIMEOUT, self.ask(&query)).await {
+            Ok(result) => result,
+            Err(elapsed) => {
+                if let Ok(mut slot) = self.connection.try_lock() {
+                    *slot = None;
+                }
+                Err(elapsed.into())
+            }
+        }
+    }
+
+    /// Soruyu gönderir; eski bağlantı kopmuşsa bir kez yeniden bağlanır.
+    async fn ask(&self, query: &Bytes) -> io::Result<Vec<u8>> {
+        let (connection, reused) = self.connection().await?;
+        match post(connection, self.address, query.clone()).await {
+            Err(_) if reused => {
+                *self.connection.lock().await = None;
+                let (connection, _) = self.connection().await?;
+                post(connection, self.address, query.clone()).await
+            }
+            result => result,
+        }
+    }
+
+    /// Açık bağlantıyı verir, yoksa kurar; ikinci değer bağlantının önceden açık olduğunu söyler.
+    async fn connection(&self) -> io::Result<(SendRequest<Bytes>, bool)> {
+        let mut slot = self.connection.lock().await;
+        if let Some(connection) = slot.as_ref() {
+            return Ok((connection.clone(), true));
+        }
+        let tcp = net::connect(self.address).await?;
+        tcp.set_nodelay(true)?;
+        let tls = self.connector.connect(self.address.ip().into(), tcp).await?;
+        let (sender, driver) = h2::client::handshake(tls).await.map_err(io::Error::other)?;
+        tokio::spawn(driver);
+        *slot = Some(sender.clone());
+        Ok((sender, false))
+    }
+}
+
+/// Birkaç sunucuyu kısa aralıklarla devreye sokan şifreli DNS istemcisi.
 pub struct DohResolver {
     /// Denenecek sunucular.
-    servers: Vec<Server>,
-    /// Sertifikaları doğrulayan TLS bağlayıcısı.
-    connector: TlsConnector,
+    servers: Vec<Arc<Server>>,
     /// En son cevap veren sunucunun sırası.
     preferred: AtomicUsize,
 }
@@ -46,67 +93,94 @@ impl DohResolver {
     pub fn new(addresses: Vec<SocketAddr>, roots: RootCertStore) -> Self {
         let mut config = net::tls_config(roots);
         config.alpn_protocols = vec![b"h2".to_vec()];
+        let connector = TlsConnector::from(Arc::new(config));
         let servers = addresses
             .into_iter()
-            .map(|address| Server { address, connection: Mutex::default() })
+            .map(|address| {
+                let connector = connector.clone();
+                Arc::new(Server { address, connector, connection: Mutex::default() })
+            })
             .collect();
-        Self { servers, connector: Arc::new(config).into(), preferred: AtomicUsize::new(0) }
-    }
-
-    /// Sunucuya sorar; eski bağlantı kopmuşsa bir kez yeniden bağlanır.
-    async fn ask(&self, server: &Server, query: &Bytes) -> io::Result<Vec<u8>> {
-        let (connection, reused) = self.connection(server).await?;
-        match post(connection, server.address, query.clone()).await {
-            Err(_) if reused => {
-                *server.connection.lock().await = None;
-                let (connection, _) = self.connection(server).await?;
-                post(connection, server.address, query.clone()).await
-            }
-            result => result,
-        }
-    }
-
-    /// Açık bağlantıyı verir, yoksa kurar; ikinci değer bağlantının önceden açık olduğunu söyler.
-    async fn connection(&self, server: &Server) -> io::Result<(SendRequest<Bytes>, bool)> {
-        let mut slot = server.connection.lock().await;
-        if let Some(connection) = slot.as_ref() {
-            return Ok((connection.clone(), true));
-        }
-        let tcp = net::connect(server.address).await?;
-        tcp.set_nodelay(true)?;
-        let tls = self.connector.connect(server.address.ip().into(), tcp).await?;
-        let (sender, driver) = h2::client::handshake(tls).await.map_err(io::Error::other)?;
-        tokio::spawn(driver);
-        *slot = Some(sender.clone());
-        Ok((sender, false))
+        Self { servers, preferred: AtomicUsize::new(0) }
     }
 }
 
 #[async_trait]
 impl Resolver for DohResolver {
-    /// En son çalışan sunucudan başlayarak cevap gelene kadar dener.
+    /// En son çalışan sunucuya sorar; gecikirse diğerlerini de sırayla ekler, ilk cevabı döner.
     async fn exchange(&self, query: &[u8]) -> io::Result<Vec<u8>> {
         let id = query.get(..2).ok_or(io::ErrorKind::InvalidInput)?;
         let anonymous = Bytes::from([&[0, 0], &query[2..]].concat());
         let first = self.preferred.load(Ordering::Relaxed);
+        let count = self.servers.len();
+        let mut waiting = (0..count).map(|offset| (first + offset) % count);
+        let mut running = JoinSet::new();
         let mut last_error = io::Error::from(io::ErrorKind::NotFound);
-        for offset in 0..self.servers.len() {
-            let index = (first + offset) % self.servers.len();
-            let server = &self.servers[index];
-            match timeout(QUERY_TIMEOUT, self.ask(server, &anonymous)).await {
-                Ok(Ok(mut reply)) => {
-                    self.preferred.store(index, Ordering::Relaxed);
-                    reply[..2].copy_from_slice(id);
-                    return Ok(reply);
-                }
-                Ok(Err(error)) => last_error = error,
-                Err(elapsed) => {
-                    *server.connection.lock().await = None;
-                    last_error = elapsed.into();
-                }
+        // Her turda bir sunucu daha eklenir: önceki hata verince ya da gecikince.
+        loop {
+            if let Some(index) = waiting.next() {
+                let (server, query) = (self.servers[index].clone(), anonymous.clone());
+                running.spawn(async move { (index, server.answer(query).await) });
+            }
+            tokio::select! {
+                finished = running.join_next() => match finished {
+                    Some(Ok((index, Ok(mut reply)))) => {
+                        self.preferred.store(index, Ordering::Relaxed);
+                        // Geride kalanlar kendi sürelerinde biter ve bozuk bağlantılarını bırakır.
+                        running.detach_all();
+                        reply[..2].copy_from_slice(id);
+                        return Ok(reply);
+                    }
+                    Some(Ok((_, Err(error)))) => last_error = error,
+                    Some(Err(error)) => last_error = io::Error::other(error),
+                    None => return Err(last_error),
+                },
+                () = sleep(HEAD_START), if waiting.len() > 0 => {}
             }
         }
-        Err(last_error)
+    }
+
+    /// Bütün sunuculara aynı anda sorar ve her birinin sorununu bildirir.
+    async fn diagnose(&self, query: &[u8]) -> Vec<ServerReport> {
+        let mut running = JoinSet::new();
+        for (index, server) in self.servers.iter().cloned().enumerate() {
+            let query = Bytes::copy_from_slice(query);
+            running.spawn(async move {
+                let problem = server.answer(query).await.err().map(|error| describe(&error));
+                (index, ServerReport { address: server.address.ip().to_string(), problem })
+            });
+        }
+        let mut reports = running.join_all().await;
+        reports.sort_by_key(|(index, _)| *index);
+        reports.into_iter().map(|(_, report)| report).collect()
+    }
+}
+
+/// Bağlantı hatasını kullanıcının anlayacağı bir nedene çevirir.
+fn describe(error: &io::Error) -> String {
+    let tls = error.get_ref().and_then(|inner| inner.downcast_ref::<TlsError>());
+    match (tls, error.kind()) {
+        (
+            Some(TlsError::InvalidCertificate(
+                CertificateError::Expired
+                | CertificateError::ExpiredContext { .. }
+                | CertificateError::NotValidYet
+                | CertificateError::NotValidYetContext { .. },
+            )),
+            _,
+        ) => "sertifika tarihi uymuyor; bilgisayarın saati yanlış olabilir".to_owned(),
+        (Some(TlsError::InvalidCertificate(_)), _) => {
+            "sertifika doğrulanamadı; ağ bağlantıyı başka bir yere yönlendiriyor".to_owned()
+        }
+        (_, io::ErrorKind::TimedOut) => "cevap gelmedi".to_owned(),
+        (_, io::ErrorKind::ConnectionRefused) => "bağlantı reddedildi".to_owned(),
+        (_, io::ErrorKind::ConnectionReset | io::ErrorKind::UnexpectedEof) => {
+            "bağlantı kesildi".to_owned()
+        }
+        (_, io::ErrorKind::NetworkUnreachable | io::ErrorKind::HostUnreachable) => {
+            "ağa ulaşılamıyor".to_owned()
+        }
+        _ => error.to_string(),
     }
 }
 
@@ -142,5 +216,20 @@ async fn post(
         Ok(reply)
     } else {
         Err(io::ErrorKind::InvalidData.into())
+    }
+}
+
+/// Hata açıklamalarının testleri.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Yanlış saat, araya girilen bağlantı ve sessiz sunucu birbirinden ayırt edilmeli.
+    #[test]
+    fn explains_common_problems() {
+        let tls = |error| io::Error::new(io::ErrorKind::InvalidData, TlsError::from(error));
+        assert!(describe(&tls(CertificateError::Expired)).contains("saati"));
+        assert!(describe(&tls(CertificateError::UnknownIssuer)).contains("doğrulanamadı"));
+        assert_eq!(describe(&io::ErrorKind::TimedOut.into()), "cevap gelmedi");
     }
 }

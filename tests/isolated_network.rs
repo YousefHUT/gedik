@@ -35,6 +35,8 @@ const INNER: &str = "GEDIK_ISOLATED";
 const PLAIN_DNS: &str = "192.0.2.1:53";
 /// Sahte internetin şifreli DNS sunucusu.
 const SECURE_DNS: &str = "203.0.113.53:443";
+/// Hiç cevap vermeyen şifreli DNS sunucuları.
+const SILENT_DNS: [&str; 3] = ["203.0.113.50:443", "203.0.113.51:443", "203.0.113.52:443"];
 /// Sitenin gerçek IPv4 adresi.
 const SITE_V4: &str = "203.0.113.10";
 /// Geç cevap veren sitenin adresi.
@@ -71,7 +73,7 @@ in_world() { ip netns exec world "$@"; }
 in_world ip link set lo up
 in_world ip addr add 192.0.2.1/24 dev world0
 in_world ip addr add 2001:db8:1::1/64 dev world0 nodad
-for a in 203.0.113.10 203.0.113.20 203.0.113.30 203.0.113.40 203.0.113.53 203.0.113.99; do in_world ip addr add $a/32 dev lo; done
+for a in 203.0.113.50 203.0.113.51 203.0.113.52 203.0.113.10 203.0.113.20 203.0.113.30 203.0.113.40 203.0.113.53 203.0.113.99; do in_world ip addr add $a/32 dev lo; done
 in_world ip addr add 2001:db8:2::10/128 dev lo nodad
 in_world ip link set world0 up
 ip route add default via 192.0.2.1
@@ -80,6 +82,9 @@ drop="-p tcp --dport 443 -m string --string picked.com --algo bm -j DROP"
 in_world iptables -A INPUT -d 203.0.113.10 $drop
 in_world ip6tables -A INPUT -d 2001:db8:2::10 $drop
 in_world iptables -A INPUT -d 203.0.113.40 -p tcp --dport 443 -m string --string retry.com --algo bm -j DROP
+in_world iptables -A INPUT -d 203.0.113.50 -j DROP
+in_world iptables -A INPUT -d 203.0.113.51 -j DROP
+in_world iptables -A INPUT -d 203.0.113.52 -j DROP
 in_world ip addr add 2001:db8:2::dead/128 dev lo nodad
 in_world ip6tables -A INPUT -d 2001:db8:2::dead -p tcp -j REJECT --reject-with tcp-reset
 in_world iptables -A INPUT -d 203.0.113.30 -p tcp --dport 443 -m string --string cut.com --algo bm \
@@ -399,14 +404,18 @@ async fn scenario(roots: RootCertStore) {
         Arc::new(NftRedirector::new("nft".into())),
         Box::new(move || read_network(std::slice::from_ref(&resolv_conf))),
     );
-    config.doh_servers = vec![SECURE_DNS.parse().unwrap()];
+    // İlk üç sunucuya hiç ulaşılamaz; Gedik beklemeden çalışana geçebilmeli.
+    config.doh_servers =
+        SILENT_DNS.iter().chain([&SECURE_DNS]).map(|text| text.parse().unwrap()).collect();
     config.roots = roots;
     let (stop, stopped) = oneshot::channel::<()>();
     let service = tokio::spawn(daemon::run(config, async move {
         let _ = stopped.await;
     }));
     assert_eq!(refresh(&socket).await.state, ServiceState::Working);
+    let start = Instant::now();
     assert_eq!(ask("www.picked.com", TYPE_A).await, right);
+    assert!(start.elapsed() < Duration::from_millis(500), "sessiz sunucular beklenmemeli");
     assert_eq!(ask_tcp("www.picked.com").await, right);
     assert_eq!(ask("picked.com", TYPE_AAAA).await, vec![SITE_V6.parse::<IpAddr>().unwrap()]);
     for left_to_system in ["printer.lan", "missing.com"] {

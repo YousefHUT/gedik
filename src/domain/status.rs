@@ -36,6 +36,15 @@ impl StatusReport {
     }
 }
 
+/// Bir şifreli DNS sunucusunu denemenin sonucu.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerReport {
+    /// Sunucunun adresi.
+    pub address: String,
+    /// Sunucu cevap vermediyse nedeni.
+    pub problem: Option<String>,
+}
+
 /// Tek bir siteyi denemenin sonucu.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SiteTest {

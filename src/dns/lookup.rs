@@ -1,7 +1,7 @@
 //! Genel internet adlarını şifreli DNS'ten cevaplama.
 
 use super::message::{self, TYPE_A, TYPE_AAAA};
-use crate::domain::SiteList;
+use crate::domain::{ServerReport, SiteList};
 use crate::resolver::Resolver;
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -80,6 +80,11 @@ impl SecureLookup {
         reached
     }
 
+    /// Şifreli DNS sunucularının her birini dener.
+    pub async fn diagnose(&self) -> Vec<ServerReport> {
+        self.resolver.diagnose(&message::build_query(PROBE_NAME, TYPE_A)).await
+    }
+
     /// Şifreli DNS'e ara verilip verilmediğini söyler.
     fn is_paused(&self) -> bool {
         let until = *self.paused_until.lock().expect("kilit bozulmaz");
@@ -146,6 +151,11 @@ mod tests {
                 reply[3] |= 3;
             }
             Ok(reply)
+        }
+
+        /// Sunucu listesi olmadığı için boş döner.
+        async fn diagnose(&self, _: &[u8]) -> Vec<ServerReport> {
+            Vec::new()
         }
     }
 

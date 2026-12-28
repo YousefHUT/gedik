@@ -60,7 +60,7 @@ async fn answer(
     let mut limited = (&mut client).take(MAX_REQUEST_LEN);
     timeout(REQUEST_TIMEOUT, limited.read_to_end(&mut bytes)).await??;
     let answer = match serde_json::from_slice(&bytes)? {
-        Request::Status => Reply { status: report(), test: None },
+        Request::Status => Reply { status: report(), servers: Vec::new(), test: None },
         request => {
             let (reply, receiver) = oneshot::channel();
             jobs.send(Job { request, reply }).await.map_err(io::Error::other)?;
@@ -99,7 +99,7 @@ mod tests {
             tokio::spawn(async move {
                 while let Some(job) = receiver.recv().await {
                     let status = report(ServiceState::Working);
-                    let _ = job.reply.send(Reply { status, test: None });
+                    let _ = job.reply.send(Reply { status, servers: Vec::new(), test: None });
                 }
             });
             while !path.exists() {

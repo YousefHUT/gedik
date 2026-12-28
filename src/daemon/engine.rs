@@ -149,9 +149,14 @@ impl Engine {
         }
     }
 
-    /// İstemciye gönderilecek cevabı hazırlar.
-    pub fn reply(&self, test: Option<SiteTest>) -> Reply {
-        Reply { status: self.reporter()(), test }
+    /// İstemciye gönderilecek cevabı hazırlar; şifreli DNS'e ulaşılamıyorsa sunucuları tek tek dener.
+    pub async fn reply(&self, test: Option<SiteTest>) -> Reply {
+        let status = self.reporter()();
+        let servers = match status.state {
+            ServiceState::Offline => self.lookup.diagnose().await,
+            ServiceState::Checking | ServiceState::Working => Vec::new(),
+        };
+        Reply { status, servers, test }
     }
 
     /// Durumu değiştirir ve aynı hâli geri verir.

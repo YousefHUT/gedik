@@ -1,6 +1,7 @@
 //! Terminal komutları.
 
 use crate::app::App;
+use crate::control::Reply;
 use crate::domain::StatusReport;
 use crate::platform;
 use clap::{Parser, Subcommand};
@@ -95,14 +96,14 @@ async fn run_app_command(app: &App, command: Command) -> io::Result<()> {
     match command {
         Command::On => {
             app.turn_on().await?;
-            print_report(app.refresh().await?.as_ref());
+            print_reply(app.refresh().await?.as_ref());
         }
         Command::Off => {
             app.turn_off().await?;
             say!("Kapalı");
         }
         Command::Status => print_report(app.status().await?.as_ref()),
-        Command::Test { site: None } => print_report(app.refresh().await?.as_ref()),
+        Command::Test { site: None } => print_reply(app.refresh().await?.as_ref()),
         Command::Test { site: Some(site) } => match app.test_site(&site).await? {
             Some(result) => say!("{site}: {}", result.text()),
             None => print_report(None),
@@ -131,6 +132,14 @@ async fn run_exclude_command(app: &App, command: ExcludeCommand) -> io::Result<(
         }
     }
     Ok(())
+}
+
+/// Durumu ve varsa sorunlu şifreli DNS sunucularını terminale yazar.
+fn print_reply(reply: Option<&Reply>) {
+    print_report(reply.map(|reply| &reply.status));
+    for server in reply.iter().flat_map(|reply| &reply.servers) {
+        say!("  {}: {}", server.address, server.problem.as_deref().unwrap_or("çalışıyor"));
+    }
 }
 
 /// Durumu terminale yazar.

@@ -1,6 +1,6 @@
 //! Komutların ve tepsinin ortak kullandığı işlemler.
 
-use crate::control::{self, Request, ServiceController};
+use crate::control::{self, Reply, Request, ServiceController};
 use crate::domain::{HostName, SiteList, SiteTest, StatusReport};
 use crate::platform::{self, paths};
 use crate::store::{FileFlag, FileSiteStore, SiteStore};
@@ -49,9 +49,8 @@ impl App {
     }
 
     /// Şifreli DNS'i yeniden denetir; servis kapalıysa `None` döner.
-    pub async fn refresh(&self) -> io::Result<Option<StatusReport>> {
-        let reply = control::request(&self.endpoint, Request::Refresh).await?;
-        Ok(reply.map(|reply| reply.status))
+    pub async fn refresh(&self) -> io::Result<Option<Reply>> {
+        control::request(&self.endpoint, Request::Refresh).await
     }
 
     /// Siteye bağlanmayı denetir; servis kapalıysa `None` döner.

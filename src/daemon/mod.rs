@@ -63,7 +63,7 @@ async fn supervise(
                     Request::Test(host) => Some(engine.test(host).await),
                     Request::Status | Request::Refresh => None,
                 };
-                let _ = reply.send(engine.reply(test));
+                let _ = reply.send(engine.reply(test).await);
             }
             () = sleep(NETWORK_POLL) => {
                 if engine.follow_network().await? {

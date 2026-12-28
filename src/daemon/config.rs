@@ -8,13 +8,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio_rustls::rustls::RootCertStore;
 
-/// Şifreli DNS sunucuları: Cloudflare, Google ve Quad9.
-const DOH_SERVERS: [([u8; 4], u16); 5] = [
+/// Şifreli DNS sunucuları: Cloudflare, Google, Quad9, AdGuard (filtresiz), DNS.SB ve OpenDNS.
+///
+/// Bir ağ bazılarını kapatmış olabilir; bu yüzden farklı şirketlerin sunucuları sıralanır.
+const DOH_SERVERS: [([u8; 4], u16); 6] = [
     ([1, 1, 1, 1], 443),
     ([8, 8, 8, 8], 443),
     ([9, 9, 9, 9], 443),
-    ([1, 0, 0, 1], 443),
-    ([8, 8, 4, 4], 443),
+    ([94, 140, 14, 140], 443),
+    ([185, 222, 222, 222], 443),
+    ([208, 67, 222, 222], 443),
 ];
 
 /// Ağ bilgisini okuyan işlev.
