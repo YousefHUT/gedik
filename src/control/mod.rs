@@ -28,7 +28,21 @@ pub struct Reply {
     /// Güncel durum.
     pub status: StatusReport,
     /// Şifreli DNS'e ulaşılamıyorsa sunucuların ayrı ayrı sonucu.
+    #[serde(default)]
     pub servers: Vec<ServerReport>,
     /// Site denemesi istendiyse sonucu.
     pub test: Option<SiteTest>,
+}
+
+/// Servis mesajlarının testleri.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Sunucu listesi göndermeyen eski servisin cevabı da okunabilmeli.
+    #[test]
+    fn reads_replies_from_older_services() {
+        let text = r#"{"status":{"state":"Working","split_domains":0},"test":null}"#;
+        assert!(serde_json::from_str::<Reply>(text).unwrap().servers.is_empty());
+    }
 }
