@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Row"
+    android:background="@null">
+    <ImageView
+        android:id="@+id/icon"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginEnd="16dp"
+        android:importantForAccessibility="no" />
+    <TextView
+        android:id="@+id/name"
+        style="@style/RowTitle"
+        android:layout_width="0dp"
+        android:layout_weight="1" />
+    <Switch android:id="@+id/used" style="@style/Toggle" />
+</LinearLayout>

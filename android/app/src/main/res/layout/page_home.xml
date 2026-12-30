@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingBottom="24dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="32dp">
+
+            <tr.com.yousefhut.gedik.RingView
+                android:id="@+id/ring"
+                android:layout_width="220dp"
+                android:layout_height="220dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless" />
+
+            <TextView
+                android:id="@+id/state"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:accessibilityLiveRegion="polite"
+                android:textColor="@color/stone"
+                android:textSize="34sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/detail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="24dp"
+                android:gravity="center"
+                android:textColor="@color/stone_soft"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Card">
+            <LinearLayout android:id="@+id/filter_row" style="@style/Row">
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/RowTitle" android:text="@string/blocking" />
+                    <TextView android:id="@+id/filter_status" style="@style/RowDetail" />
+                </LinearLayout>
+                <Switch android:id="@+id/filter_switch" style="@style/Toggle" android:contentDescription="@string/blocking" />
+            </LinearLayout>
+            <View style="@style/Line" />
+            <LinearLayout android:id="@+id/test" style="@style/Row">
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/RowTitle" android:text="@string/test" />
+                    <TextView style="@style/RowDetail" android:text="@string/test_detail" />
+                </LinearLayout>
+                <ImageView style="@style/Next" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

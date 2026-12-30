@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 /// Kurulumun kopyaladığı program.
 pub const PROGRAM: &str = "/usr/local/bin/gedik";
+/// Kurulumun kopyaladığı ayarlar penceresi.
+pub const WINDOW: &str = "/usr/local/bin/gedik-settings";
 /// Paket yöneticisinin kurduğu program.
 pub const PACKAGED_PROGRAM: &str = "/usr/bin/gedik";
 /// Ayar klasörü.

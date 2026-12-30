@@ -32,12 +32,12 @@ object Core {
     /** Ayarı kaydeder ve çalışan çekirdeğe uygular; kabul edilmezse nedenini, edilirse boş metin döner. */
     external fun write(folder: String, key: String, value: String): String
 
-    /** Reklam süzgecinin durumunu anlatan metin; Gedik kapalıysa boştur. */
+    /** Adres engellemenin durumunu anlatan metin; Gedik kapalıysa boştur. */
     external fun filterStatus(): String
 
-    /** Reklam listelerini günceller ve sonucu verir; ana iş parçacığında çağrılmamalıdır. */
+    /** Engelleme listelerini günceller ve sonucu verir; ana iş parçacığında çağrılmamalıdır. */
     external fun updateLists(): String
 
-    /** Kayıttaki sorular; satır başına sekmeyle ayrılmış ad, süzüldüyse 1, karar ve geçen süre. */
+    /** Kayıttaki sorular; satır başına sekmeyle ayrılmış ad, engellendiyse 1, karar ve Unix saniyesi. */
     external fun queries(): String
 }

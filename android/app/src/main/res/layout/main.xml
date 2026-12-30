@@ -1,77 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:clipToPadding="false"
-    android:fillViewport="true">
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/page"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
 
     <LinearLayout
+        android:id="@+id/tabs"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:layout_height="80dp"
+        android:background="@color/nav"
+        android:orientation="horizontal">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:paddingVertical="32dp">
-
-            <tr.com.yousefhut.gedik.RingView
-                android:id="@+id/ring"
-                android:layout_width="220dp"
-                android:layout_height="220dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless" />
-
-            <TextView
-                android:id="@+id/state"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:accessibilityLiveRegion="polite"
-                android:textColor="@color/stone"
-                android:textSize="34sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/detail"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="24dp"
-                android:gravity="center"
-                android:textColor="@color/stone_soft"
-                android:textSize="16sp" />
+        <LinearLayout android:id="@+id/tab_home" style="@style/Tab">
+            <ImageView style="@style/TabIcon" android:src="@drawable/ic_home" />
+            <TextView style="@style/TabLabel" android:text="@string/home" />
         </LinearLayout>
-
-        <LinearLayout android:id="@+id/test" style="@style/Row">
-            <TextView style="@style/RowTitle" android:text="@string/test" />
+        <LinearLayout android:id="@+id/tab_blocking" style="@style/Tab">
+            <ImageView style="@style/TabIcon" android:src="@drawable/ic_block" />
+            <TextView style="@style/TabLabel" android:text="@string/blocking_short" />
         </LinearLayout>
-        <View style="@style/Line" />
-        <LinearLayout android:id="@+id/filter" style="@style/Row">
-            <TextView style="@style/RowTitle" android:text="@string/filter" />
-            <TextView android:id="@+id/filter_detail" style="@style/RowDetail" />
+        <LinearLayout android:id="@+id/tab_queries" style="@style/Tab">
+            <ImageView style="@style/TabIcon" android:src="@drawable/ic_log" />
+            <TextView style="@style/TabLabel" android:text="@string/queries_short" />
         </LinearLayout>
-        <View style="@style/Line" />
-        <LinearLayout android:id="@+id/queries" style="@style/Row">
-            <TextView style="@style/RowTitle" android:text="@string/queries" />
-            <TextView style="@style/RowDetail" android:text="@string/queries_detail" />
-        </LinearLayout>
-        <View style="@style/Line" />
-        <LinearLayout android:id="@+id/dns" style="@style/Row">
-            <TextView style="@style/RowTitle" android:text="@string/dns" />
-            <TextView android:id="@+id/dns_detail" style="@style/RowDetail" />
-        </LinearLayout>
-        <View style="@style/Line" />
-        <LinearLayout android:id="@+id/apps" style="@style/Row">
-            <TextView style="@style/RowTitle" android:text="@string/apps" />
-            <TextView style="@style/RowDetail" android:text="@string/apps_detail" />
-        </LinearLayout>
-        <View style="@style/Line" />
-        <LinearLayout android:id="@+id/always_on" style="@style/Row">
-            <TextView style="@style/RowTitle" android:text="@string/always_on" />
-            <TextView style="@style/RowDetail" android:text="@string/always_on_detail" />
+        <LinearLayout android:id="@+id/tab_settings" style="@style/Tab">
+            <ImageView style="@style/TabIcon" android:src="@drawable/ic_settings" />
+            <TextView style="@style/TabLabel" android:text="@string/settings" />
         </LinearLayout>
     </LinearLayout>
-</ScrollView>
+</LinearLayout>

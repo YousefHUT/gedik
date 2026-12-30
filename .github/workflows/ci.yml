@@ -26,7 +26,9 @@ jobs:
       - run: sudo modprobe -a xt_string nft_redir nft_reject_inet nft_compat
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --features mobile --locked -- -D warnings
+      - run: cargo clippy -p gedik-settings --all-targets --locked -- -D warnings
       - run: cargo test --features mobile --locked
+      - run: cargo test -p gedik-settings --locked
 
   windows-check:
     runs-on: windows-latest
@@ -45,6 +47,7 @@ jobs:
       - run: ./tests/windows/fetch-windivert.ps1 -Destination windivert
       - run: Copy-Item windivert/WinDivert.dll, windivert/WinDivert64.sys (New-Item -ItemType Directory -Force target/debug/deps)
       - run: cargo clippy --all-targets --locked --features tray-program -- -D warnings
+      - run: cargo clippy -p gedik-settings --locked -- -D warnings
       - run: cargo test --lib --locked
 
   windows-install:
@@ -63,15 +66,16 @@ jobs:
           key: windows-${{ hashFiles('Cargo.lock') }}
       - run: ./tests/windows/fetch-windivert.ps1 -Destination windivert
       - run: cargo build --release --locked --features tray-program --bins --examples
+      - run: cargo build --release --locked -p gedik-settings
       - name: Package
         run: |
           New-Item -ItemType Directory -Force package | Out-Null
-          Copy-Item target/release/gedik.exe, target/release/gedik-tray.exe, assets/windows/install.cmd, README.md, LICENSE package
+          Copy-Item target/release/gedik.exe, target/release/gedik-tray.exe, target/release/gedik-settings.exe, assets/windows/install.cmd, README.md, LICENSE package
           Copy-Item windivert/WinDivert.dll, windivert/WinDivert64.sys, windivert/WinDivert-LICENSE.txt package
           Copy-Item windivert/WinDivert.dll, windivert/WinDivert64.sys target/release/examples
       - name: Check that a clean Windows can start the programs
         run: |
-          foreach ($program in 'gedik.exe', 'gedik-tray.exe') {
+          foreach ($program in 'gedik.exe', 'gedik-tray.exe', 'gedik-settings.exe') {
             $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$PWD/package/$program"))
             if ($text -match '(?i)vcruntime\d+\.dll|msvcp\d+\.dll|api-ms-win-crt') { throw "$program ek dosya istiyor: $($Matches[0])" }
           }
@@ -99,9 +103,10 @@ jobs:
             target
           key: macos-${{ hashFiles('Cargo.lock') }}
       - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo clippy -p gedik-settings --locked -- -D warnings
       - run: cargo test --lib --locked
-      - run: cargo build --release --locked --bin gedik
-      - run: cargo build --release --locked --bin gedik --target aarch64-apple-darwin
+      - run: cargo build --release --locked -p gedik -p gedik-settings
+      - run: cargo build --release --locked -p gedik -p gedik-settings --target aarch64-apple-darwin
       - run: ./assets/macos/bundle.sh target/release/gedik package/x86_64
       - run: ./assets/macos/bundle.sh target/aarch64-apple-darwin/release/gedik package/arm64
       - run: ./tests/macos/smoke.sh package/x86_64/Gedik.app
@@ -144,7 +149,13 @@ jobs:
       - run: rustup update stable && rustup default stable
       - run: rustup target add ${{ matrix.arch }}-unknown-linux-musl
       - run: cargo build --release --locked --target ${{ matrix.arch }}-unknown-linux-musl
-      - run: tar czf gedik-linux-${{ matrix.arch }}.tar.gz README.md LICENSE -C target/${{ matrix.arch }}-unknown-linux-musl/release gedik
+      # Pencere, ekran kitaplıklarını çalışırken yüklediği için musl ile derlenemez; zig eski glibc'lerde de açılmasını sağlar.
+      - run: pipx install ziglang && cargo install cargo-zigbuild --locked
+      - run: cargo zigbuild --release --locked -p gedik-settings --target ${{ matrix.arch }}-unknown-linux-gnu.2.31
+      - run: |
+          mkdir package
+          cp target/${{ matrix.arch }}-unknown-linux-musl/release/gedik target/${{ matrix.arch }}-unknown-linux-gnu/release/gedik-settings package/
+          tar czf gedik-linux-${{ matrix.arch }}.tar.gz README.md LICENSE -C package gedik gedik-settings
       - uses: actions/upload-artifact@v7
         with:
           name: gedik-linux-${{ matrix.arch }}

@@ -7,7 +7,7 @@ use crate::filter::{FilterReport, QueryEntry};
 use crate::platform::{self, paths};
 use crate::store::{FileFlag, ListAddress, Settings, SettingsFolder, SiteGroup};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Gedik'i kullanan arayüzlerin tek giriş noktası.
@@ -34,6 +34,16 @@ impl App {
             autostart: Arc::new(FileFlag::new(paths::autostart())),
             endpoint: paths::endpoint(),
             running_programs: platform::running_programs,
+        }
+    }
+
+    /// Bütün dosyaları verilen klasörde olan uygulamayı kurar; kurulum gerektirmeyen testler kullanır.
+    pub fn in_folder(folder: &Path) -> Self {
+        Self {
+            folder: SettingsFolder::new(folder.into()),
+            autostart: Arc::new(FileFlag::new(folder.join("autostart"))),
+            endpoint: folder.join("control"),
+            ..Self::installed()
         }
     }
 

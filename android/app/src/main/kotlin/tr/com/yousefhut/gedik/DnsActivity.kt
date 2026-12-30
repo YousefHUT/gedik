@@ -4,121 +4,102 @@ import android.app.Activity
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
-import android.widget.LinearLayout
-import android.widget.RadioButton
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import android.widget.Switch
 import android.widget.TextView
 
-/** Şifreli DNS sunucusunun ve otomatik sıranın seçildiği ekran. */
+/** Şifreli DNS sunucularının sıralandığı, açılıp kapatıldığı ekran. */
 class DnsActivity : Activity() {
     /** Çekirdeğin ayarları. */
     private lateinit var settings: CoreSettings
 
-    /** Sunucu seçenekleri. */
-    private lateinit var choices: LinearLayout
+    /** Satırların bulunduğu kart. */
+    private lateinit var rows: ViewGroup
 
-    /** Otomatik sıradaki sunucular. */
-    private lateinit var order: LinearLayout
+    /** Sürükleyerek sıralama. */
+    private lateinit var sorter: DragSorter
 
     /** Ekranı kurar. */
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
-        setContentView(R.layout.dns)
-        fitBetweenBars()
+        setContentView(R.layout.screen)
         settings = CoreSettings(this)
-        choices = findViewById(R.id.choices)
-        order = findViewById(R.id.order)
+        rows = findViewById(R.id.rows)
+        sorter = DragSorter(rows) { save(ids()) }
+        setUpBar(R.string.dns, R.string.dns_help) {
+            askText(R.string.dns_add, R.string.dns_hint, R.string.add) { change("add_dns", it) }
+        }
         show()
     }
 
-    /** Seçenekleri ve sırayı güncel ayarlara göre baştan kurar. */
+    /** Sunucuları güncel ayarlara göre baştan kurar. */
     private fun show() {
-        showChoices()
-        showOrder()
+        rows.removeAllViews()
+        for (server in settings.servers) rows.addView(row(server))
     }
 
-    /** Otomatik, hazır sunucular ve kullanıcının adresini sıralar. */
-    private fun showChoices() {
-        choices.removeAllViews()
-        val current = settings.read("dns")
-        val automatic = CoreSettings.Option(AUTO, getString(R.string.dns_auto))
-        val ready = listOf(automatic) + settings.providers
-        for (option in ready) {
-            addChoice(option.label, option.value == current) { choose(option.value) }
+    /** Bir sunucunun satırı. */
+    private fun row(server: CoreSettings.Server): View {
+        val row = layoutInflater.inflate(R.layout.server, rows, false)
+        row.tag = server.id
+        row.findViewById<TextView>(R.id.name).apply {
+            text = server.label
+            setTextColor(getColor(if (server.isUsed) R.color.stone else R.color.stone_soft))
         }
-        val isCustom = ready.none { it.value == current }
-        val label = if (isCustom) current else getString(R.string.dns_custom)
-        addChoice(label, isCustom) {
-            val initial = if (isCustom) current else "https://"
-            askText(R.string.dns_custom, initial, R.string.dns_hint, isLong = false) {
-                settings.write("dns", it).also { show() }
-            }
+        row.findViewById<TextView>(R.id.address).text = server.address
+        row.findViewById<Switch>(R.id.used).apply {
+            isChecked = server.isUsed
+            contentDescription = server.label
         }
-    }
-
-    /** Tek bir sunucu seçeneği ekler. */
-    private fun addChoice(label: String, isSelected: Boolean, choose: () -> Unit) {
-        val row = layoutInflater.inflate(R.layout.choice, choices, false) as RadioButton
-        row.text = label
-        row.isChecked = isSelected
         row.setOnClickListener {
-            row.isChecked = isSelected
-            choose()
+            showNote(change(if (server.isUsed) "dns_off" else "dns_on", server.id))
         }
-        choices.addView(row)
+        row.findViewById<View>(R.id.delete).apply {
+            visibility = if (server.isCustom) View.VISIBLE else View.GONE
+            contentDescription = getString(R.string.delete, server.label)
+            setOnClickListener { showNote(change("remove_dns", server.id)) }
+        }
+        val handle = row.findViewById<View>(R.id.drag)
+        handle.contentDescription = getString(R.string.move, server.label)
+        sorter.attach(row, handle)
+        row.accessibilityDelegate = Mover(server.id)
+        return row
     }
 
-    /** Sunucuyu seçer. */
-    private fun choose(value: String) {
-        showProblem(settings.write("dns", value))
-        show()
-    }
+    /** Ekrandaki sıraya göre sunucuların kimlikleri. */
+    private fun ids() = (0 until rows.childCount).map { rows.getChildAt(it).tag as String }
 
-    /** Otomatik sıradaki sunucuları aç/kapa kutusu ve taşıma düğmeleriyle gösterir. */
-    private fun showOrder() {
-        order.removeAllViews()
-        val servers = settings.order
-        val used = servers.filter { it.isUsed }.map { it.id }
-        servers.forEachIndexed { index, server ->
-            val row = layoutInflater.inflate(R.layout.server, order, false) as ViewGroup
-            row.findViewById<CheckBox>(R.id.used).apply {
-                text = if (server.isUsed) "${index + 1}. ${server.label}" else server.label
-                isChecked = server.isUsed
-                setOnClickListener {
-                    save(if (server.isUsed) used - server.id else used + server.id)
-                }
+    /** Yeni sırayı kaydeder. */
+    private fun save(ids: List<String>) = showNote(change("dns_order", ids.joinToString("\n")))
+
+    /** Ayarı değiştirir ve ekranı yeniler; kabul edilmezse nedenini döner. */
+    private fun change(key: String, value: String): String =
+        settings.write(key, value).also { show() }
+
+    /** Ekran okuyucu kullananlara satırı taşıma eylemleri sunar. */
+    private inner class Mover(private val id: String) : View.AccessibilityDelegate() {
+        /** Taşıma eylemlerini ekler. */
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.addAction(AccessibilityAction(R.id.move_up, getString(R.string.move_up)))
+            info.addAction(AccessibilityAction(R.id.move_down, getString(R.string.move_down)))
+        }
+
+        /** Seçilen yöne bir sıra taşır. */
+        override fun performAccessibilityAction(host: View, action: Int, arguments: Bundle?): Boolean {
+            val step = when (action) {
+                R.id.move_up -> -1
+                R.id.move_down -> 1
+                else -> return super.performAccessibilityAction(host, action, arguments)
             }
-            addMove(row.findViewById(R.id.up), R.string.move_up, server, used, index - 1)
-            addMove(row.findViewById(R.id.down), R.string.move_down, server, used, index + 1)
-            order.addView(row)
+            val ids = ids().toMutableList()
+            val target = ids.indexOf(id) + step
+            if (target !in ids.indices) return false
+            ids.remove(id)
+            ids.add(target, id)
+            save(ids)
+            return true
         }
-    }
-
-    /** Taşıma düğmesini kurar; sunucu o yöne taşınamıyorsa düğme görünmez. */
-    private fun addMove(
-        button: TextView,
-        description: Int,
-        server: CoreSettings.Server,
-        used: List<String>,
-        target: Int,
-    ) {
-        button.contentDescription = getString(description, server.label)
-        val canMove = server.isUsed && target in used.indices
-        button.visibility = if (canMove) View.VISIBLE else View.INVISIBLE
-        button.setOnClickListener {
-            save((used - server.id).toMutableList().apply { add(target, server.id) })
-        }
-    }
-
-    /** Yeni sırayı kaydeder; kabul edilmezse nedenini gösterir. */
-    private fun save(ids: List<String>) {
-        showProblem(settings.write("order", ids.joinToString("\n")))
-        show()
-    }
-
-    /** Sabit değerler. */
-    private companion object {
-        /** Otomatik seçimin saklanan değeri. */
-        const val AUTO = "auto"
     }
 }

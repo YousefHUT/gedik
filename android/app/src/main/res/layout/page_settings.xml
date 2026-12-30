@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingBottom="24dp">
+
+        <TextView style="@style/PageTitle" android:text="@string/settings" />
+
+        <TextView style="@style/GroupTitle" android:text="@string/connection" />
+
+        <LinearLayout style="@style/Card">
+            <LinearLayout android:id="@+id/dns" style="@style/Row">
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/RowTitle" android:text="@string/dns" />
+                    <TextView android:id="@+id/dns_detail" style="@style/RowDetail" />
+                </LinearLayout>
+                <ImageView style="@style/Next" />
+            </LinearLayout>
+            <View style="@style/Line" />
+            <LinearLayout android:id="@+id/test" style="@style/Row">
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/RowTitle" android:text="@string/test" />
+                    <TextView style="@style/RowDetail" android:text="@string/test_detail" />
+                </LinearLayout>
+                <ImageView style="@style/Next" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView style="@style/GroupTitle" android:text="@string/application" />
+
+        <LinearLayout style="@style/Card">
+            <LinearLayout android:id="@+id/apps" style="@style/Row">
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/RowTitle" android:text="@string/apps" />
+                    <TextView android:id="@+id/apps_detail" style="@style/RowDetail" />
+                </LinearLayout>
+                <ImageView style="@style/Next" />
+            </LinearLayout>
+            <View style="@style/Line" />
+            <LinearLayout android:id="@+id/always_on" style="@style/Row">
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/RowTitle" android:text="@string/always_on" />
+                    <TextView style="@style/RowDetail" android:text="@string/always_on_detail" />
+                </LinearLayout>
+                <ImageView style="@style/Next" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView style="@style/GroupTitle" android:text="@string/about" />
+
+        <LinearLayout style="@style/Card">
+            <LinearLayout android:id="@+id/source" style="@style/Row">
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/RowTitle" android:text="@string/app_name" />
+                    <TextView android:id="@+id/version" style="@style/RowDetail" />
+                </LinearLayout>
+                <ImageView style="@style/Next" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

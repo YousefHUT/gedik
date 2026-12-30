@@ -5,20 +5,45 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <LinearLayout style="@style/Row">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="4dp">
+        <ImageButton
+            android:id="@+id/back"
+            style="@style/IconButton"
+            android:contentDescription="@string/back"
+            android:src="@drawable/ic_back"
+            android:tint="@color/stone" />
         <TextView
-            style="@style/RowTitle"
-            android:text="@string/apps"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-        <TextView style="@style/RowDetail" android:text="@string/apps_detail" />
+            android:id="@+id/title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:accessibilityHeading="true"
+            android:textColor="@color/stone"
+            android:textSize="22sp" />
+        <ImageButton
+            android:id="@+id/add"
+            style="@style/IconButton"
+            android:contentDescription="@string/add"
+            android:src="@drawable/ic_add"
+            android:tint="@color/accent" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/help"
+        style="@style/RowDetail"
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginBottom="8dp" />
 
     <ListView
         android:id="@+id/list"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:choiceMode="multipleChoice"
         android:divider="@null" />
 </LinearLayout>

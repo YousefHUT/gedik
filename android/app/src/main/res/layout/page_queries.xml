@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <TextView style="@style/PageTitle" android:text="@string/queries" />
+    <LinearLayout style="@style/Card">
+        <LinearLayout android:id="@+id/record_row" style="@style/Row">
+            <LinearLayout style="@style/RowText">
+                <TextView style="@style/RowTitle" android:text="@string/record" />
+                <TextView style="@style/RowDetail" android:text="@string/record_detail" />
+            </LinearLayout>
+            <Switch android:id="@+id/record_switch" style="@style/Toggle" android:contentDescription="@string/record" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/chips"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp">
+
+        <TextView android:id="@+id/chip_all" style="@style/Chip" android:text="@string/all" />
+        <TextView android:id="@+id/chip_blocked" style="@style/Chip" android:text="@string/only_blocked" />
+    </LinearLayout>
+
+    <ListView
+        android:id="@+id/list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:divider="@null" />
+
+    <TextView
+        android:id="@+id/empty"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:padding="40dp"
+        android:textColor="@color/stone_soft"
+        android:textSize="15sp" />
+</LinearLayout>

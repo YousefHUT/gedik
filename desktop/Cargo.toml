@@ -10,7 +10,11 @@ publish = false
 [dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 gedik = { path = ".." }
-tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+
+[dev-dependencies]
+egui_kittest = "0.38.1"
+tempfile = "3"
 
 [lints]
 workspace = true

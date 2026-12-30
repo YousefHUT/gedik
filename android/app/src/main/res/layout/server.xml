@@ -1,38 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingHorizontal="16dp">
-
-    <CheckBox
-        android:id="@+id/used"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:minHeight="48dp"
-        android:paddingHorizontal="8dp"
-        android:textColor="@color/stone"
-        android:textSize="16sp" />
-
-    <TextView
-        android:id="@+id/up"
+    style="@style/Row"
+    android:paddingStart="4dp"
+    android:paddingEnd="20dp"
+    android:paddingVertical="8dp">
+    <ImageView
+        android:id="@+id/drag"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:background="?android:attr/selectableItemBackgroundBorderless"
-        android:gravity="center"
-        android:text="↑"
-        android:textColor="@color/accent"
-        android:textSize="20sp" />
-
-    <TextView
-        android:id="@+id/down"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:background="?android:attr/selectableItemBackgroundBorderless"
-        android:gravity="center"
-        android:text="↓"
-        android:textColor="@color/accent"
-        android:textSize="20sp" />
+        android:scaleType="center"
+        android:src="@drawable/ic_drag"
+        android:tint="@color/stone_soft" />
+    <LinearLayout style="@style/RowText" android:layout_marginStart="4dp">
+        <TextView android:id="@+id/name" style="@style/RowTitle" />
+        <TextView
+            android:id="@+id/address"
+            style="@style/RowDetail"
+            android:ellipsize="middle"
+            android:singleLine="true" />
+    </LinearLayout>
+    <ImageButton
+        android:id="@+id/delete"
+        style="@style/IconButton"
+        android:src="@drawable/ic_delete" />
+    <Switch android:id="@+id/used" style="@style/Toggle" />
 </LinearLayout>

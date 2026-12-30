@@ -3,10 +3,13 @@
 <resources>
     <color name="ink">#14232B</color>
     <color name="ink_raised">#1D313B</color>
+    <color name="ink_hover">#28404C</color>
     <color name="stone">#E9EEF0</color>
     <color name="stone_soft">#9FB1B9</color>
     <color name="line">#24E9EEF0</color>
     <color name="ring_off">#4C626D</color>
     <color name="accent">#22BFAE</color>
+    <color name="accent_soft">#3322BFAE</color>
+    <color name="nav">#0F1B21</color>
     <color name="trouble">#F2B632</color>
 </resources>

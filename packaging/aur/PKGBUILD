@@ -6,7 +6,7 @@ pkgdesc='Tray tool that resolves names over HTTPS and splits the first TLS packe
 arch=('x86_64' 'aarch64')
 url='https://github.com/YousefHUT/gedik'
 license=('MIT')
-depends=('nftables' 'polkit' 'systemd')
+depends=('glibc' 'libglvnd' 'libxkbcommon' 'nftables' 'polkit' 'systemd')
 optdepends=('kdialog: dialogs on KDE Plasma'
             'zenity: dialogs on other desktops'
             'libnotify: notifications')
@@ -21,6 +21,7 @@ sha256sums_aarch64=('55a4e9d7ae81b318f2cfc87b2132d32ed66d3d90b4dfdcd9dbc650160ee
 
 package() {
   install -Dm755 gedik "$pkgdir/usr/bin/gedik"
+  install -Dm755 gedik-settings "$pkgdir/usr/bin/gedik-settings"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 }

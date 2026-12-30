@@ -11,7 +11,8 @@ pub fn local_time(seconds: u64) -> String {
 /// Unix saniyesini verilen saat dilimiyle yazar; sınır dışındaki değer için çizgi döner.
 fn write_time(seconds: u64, zone: TimeZone) -> String {
     let time = i64::try_from(seconds).ok().and_then(|value| Timestamp::from_second(value).ok());
-    let text = time.map(|time| time.to_zoned_datetime(zone).strftime("%Y-%m-%d %H:%M:%S").to_string());
+    let text =
+        time.map(|time| time.to_zoned_datetime(zone).strftime("%Y-%m-%d %H:%M:%S").to_string());
     text.unwrap_or_else(|| "-".to_owned())
 }
 

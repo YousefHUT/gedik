@@ -18,7 +18,8 @@ use windows_service::service::{
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 
 /// Kurulum paketinden kopyalanan dosyalar.
-const PACKAGE: [&str; 4] = ["gedik.exe", "gedik-tray.exe", "WinDivert.dll", "WinDivert64.sys"];
+const PACKAGE: [&str; 5] =
+    ["gedik.exe", "gedik-tray.exe", "gedik-settings.exe", "WinDivert.dll", "WinDivert64.sys"];
 /// Uygulama simgesi.
 const ICON: &[u8] = include_bytes!("../../../assets/gedik.ico");
 /// Güvenlik duvarı kuralının adı.
@@ -84,7 +85,9 @@ fn stop_running() -> io::Result<()> {
     if let Ok(service) = service::open(ServiceAccess::QUERY_STATUS | ServiceAccess::STOP) {
         service::change_and_wait(&service, ServiceState::Stopped)?;
     }
-    let _ = run("taskkill", &["/IM", "gedik-tray.exe", "/F"]);
+    for program in ["gedik-tray.exe", "gedik-settings.exe"] {
+        let _ = run("taskkill", &["/IM", program, "/F"]);
+    }
     std::thread::sleep(Duration::from_millis(500));
     Ok(())
 }

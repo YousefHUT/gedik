@@ -1,7 +1,6 @@
 //! Çekirdeği tek bir iş parçacığında çalıştıran servis.
 
 use gedik::domain::HostName;
-use gedik::filter::{ago, now};
 use gedik::mobile::{Mobile, MobileConfig, TunDevice};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -113,14 +112,12 @@ pub fn update_lists() -> String {
     finished.recv_timeout(UPDATE_TIMEOUT).unwrap_or_else(|_| "Güncelleme bitmedi".to_owned())
 }
 
-/// Kayıttaki sorular: satır başına sekmeyle ayrılmış ad, engellendiyse `1`, karar ve geçen süre.
+/// Kayıttaki sorular: satır başına sekmeyle ayrılmış ad, engellendiyse `1`, karar ve Unix saniyesi.
 pub fn queries() -> String {
     let entries = running().as_ref().map(|service| service.mobile.filter().queries());
-    let now = now();
     let line = |entry: gedik::filter::QueryEntry| {
         let is_blocked = u8::from(entry.verdict.is_blocked());
-        let (verdict, time) = (entry.verdict.text(), ago(now, entry.time));
-        format!("{}\t{is_blocked}\t{verdict}\t{time}\n", entry.name)
+        format!("{}\t{is_blocked}\t{}\t{}\n", entry.name, entry.verdict.text(), entry.time)
     };
     entries.into_iter().flatten().map(line).collect()
 }

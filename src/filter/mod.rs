@@ -23,7 +23,8 @@ use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::Notify;
 
 pub use download::{Fetched, HttpsListSource, ListSource};
-pub use log::{QueryEntry, Verdict, ago};
+use log::ago;
+pub use log::{QueryEntry, Verdict};
 
 /// Başarısız indirmenin yineleneceği süre (saniye).
 const RETRY_AFTER: u64 = 15 * 60;
