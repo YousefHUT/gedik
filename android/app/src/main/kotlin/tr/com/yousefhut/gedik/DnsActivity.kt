@@ -26,7 +26,7 @@ class DnsActivity : Activity() {
         setContentView(R.layout.screen)
         settings = CoreSettings(this)
         rows = findViewById(R.id.rows)
-        sorter = DragSorter(rows) { save(ids()) }
+        sorter = DragSorter(rows, ::move)
         setUpBar(R.string.dns, R.string.dns_help) {
             askText(R.string.dns_add, R.string.dns_hint, R.string.add) { change("add_dns", it) }
         }
@@ -70,8 +70,12 @@ class DnsActivity : Activity() {
     /** Ekrandaki sıraya göre sunucuların kimlikleri. */
     private fun ids() = (0 until rows.childCount).map { rows.getChildAt(it).tag as String }
 
-    /** Yeni sırayı kaydeder. */
-    private fun save(ids: List<String>) = showNote(change("dns_order", ids.joinToString("\n")))
+    /** Sunucuyu yeni sırasına taşır ve kaydeder. */
+    private fun move(from: Int, to: Int) {
+        val ids = ids().toMutableList()
+        ids.add(to, ids.removeAt(from))
+        showNote(change("dns_order", ids.joinToString("\n")))
+    }
 
     /** Ayarı değiştirir ve ekranı yeniler; kabul edilmezse nedenini döner. */
     private fun change(key: String, value: String): String =
@@ -93,12 +97,9 @@ class DnsActivity : Activity() {
                 R.id.move_down -> 1
                 else -> return super.performAccessibilityAction(host, action, arguments)
             }
-            val ids = ids().toMutableList()
-            val target = ids.indexOf(id) + step
-            if (target !in ids.indices) return false
-            ids.remove(id)
-            ids.add(target, id)
-            save(ids)
+            val from = ids().indexOf(id)
+            if (from + step !in 0 until rows.childCount) return false
+            move(from, from + step)
             return true
         }
     }

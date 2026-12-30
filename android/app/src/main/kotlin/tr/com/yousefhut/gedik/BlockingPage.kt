@@ -33,7 +33,8 @@ class BlockingPage(activity: Activity, parent: ViewGroup) :
             ?: activity.getString(R.string.interval_hours, hours)
         for ((detail, kind) in details) {
             val count = settings.items(kind.key).size
-            find<TextView>(detail).text = activity.getString(R.string.count, count)
+            val text = if (kind == ListActivity.Kind.LISTS) R.string.count_lists else R.string.count
+            find<TextView>(detail).text = activity.getString(text, count)
         }
     }
 

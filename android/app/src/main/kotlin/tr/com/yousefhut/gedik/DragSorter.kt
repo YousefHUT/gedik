@@ -5,11 +5,20 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import kotlin.math.max
+import kotlin.math.min
 
-/** Karttaki satırların tutamaktan sürüklenerek sıralanmasını sağlar; [onDrop] parmak kalkınca çağrılır. */
-class DragSorter(private val rows: ViewGroup, private val onDrop: () -> Unit) {
-    /** Parmağın satıra dokunduğu yükseklik. */
+/**
+ * Karttaki satırların tutamaktan sürüklenerek sıralanmasını sağlar.
+ *
+ * Sürüklerken satırlar yalnızca görüntüde kayar; parmak kalkınca [onDrop] eski ve yeni sırayla çağrılır.
+ */
+class DragSorter(private val rows: ViewGroup, private val onDrop: (from: Int, to: Int) -> Unit) {
+    /** Parmağın ekrana dokunduğu yükseklik. */
     private var grabbedAt = 0f
+
+    /** Satırın bırakılırsa geçeceği sıra. */
+    private var target = 0
 
     /** Satırı, [handle] tutulunca sürüklenebilir yapar. */
     @SuppressLint("ClickableViewAccessibility") // Ekran okuyucu, satırın "yukarı/aşağı taşı" eylemlerini kullanır.
@@ -18,7 +27,8 @@ class DragSorter(private val rows: ViewGroup, private val onDrop: () -> Unit) {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> grab(row, event.rawY)
                 MotionEvent.ACTION_MOVE -> move(row, event.rawY)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> drop(row)
+                MotionEvent.ACTION_UP -> drop(row, target)
+                MotionEvent.ACTION_CANCEL -> drop(row, rows.indexOfChild(row))
             }
             true
         }
@@ -27,43 +37,56 @@ class DragSorter(private val rows: ViewGroup, private val onDrop: () -> Unit) {
     /** Satırı tutar ve diğerlerinin üstüne çıkarır. */
     private fun grab(row: View, y: Float) {
         grabbedAt = y
+        target = rows.indexOfChild(row)
         rows.requestDisallowInterceptTouchEvent(true)
         row.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         row.setBackgroundResource(R.color.ink_hover)
         row.translationZ = LIFT
     }
 
-    /** Satırı parmakla taşır; yarısını geçtiği komşusuyla yer değiştirir. */
+    /** Satırı parmakla taşır; yarısını geçtiği satırlar ona yer açar. */
     private fun move(row: View, y: Float) {
-        val shift = y - grabbedAt
-        val index = rows.indexOfChild(row)
-        val target = if (shift > 0) index + 1 else index - 1
-        val neighbour = rows.getChildAt(target)
-        if (neighbour != null && kotlin.math.abs(shift) > neighbour.height / 2f) {
-            val step = if (shift > 0) neighbour.height else -neighbour.height
-            // Tutulan görünüm yerinde kalırsa dokunma kesilmez; bu yüzden komşu taşınır.
-            rows.removeViewAt(target)
-            rows.addView(neighbour, index)
-            grabbedAt += step
-            row.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        val from = rows.indexOfChild(row)
+        val last = rows.getChildAt(rows.childCount - 1)
+        val shift = max(-row.top.toFloat(), min(y - grabbedAt, (last.bottom - row.bottom).toFloat()))
+        row.translationY = shift
+        val center = row.top + row.height / 2f + shift
+        val others = (0 until rows.childCount).filter { it != from }.map { rows.getChildAt(it) }
+        val passed = others.count { it.top + it.height / 2f < center }
+        if (passed == target) return
+        target = passed
+        row.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        others.forEachIndexed { index, other ->
+            // Satır, tutulanın eski ve yeni yerinin arasındaysa bir sıra kayar.
+            val offset = when (index) {
+                in from until target -> -row.height
+                in target until from -> row.height
+                else -> 0
+            }
+            other.animate().translationY(offset.toFloat()).setDuration(SLIDE_TIME).start()
         }
-        val atTop = rows.indexOfChild(row) == 0
-        val atBottom = rows.indexOfChild(row) == rows.childCount - 1
-        val left = y - grabbedAt
-        row.translationY = if (atTop && left < 0 || atBottom && left > 0) 0f else left
     }
 
-    /** Satırı bırakır ve yeni sırayı bildirir. */
-    private fun drop(row: View) {
-        row.translationY = 0f
+    /** Satırı bırakır; sıra değiştiyse dokunma bittikten sonra bildirir. */
+    private fun drop(row: View, to: Int) {
+        val from = rows.indexOfChild(row)
         row.translationZ = 0f
-        row.background = null
-        onDrop()
+        row.setBackgroundResource(0)
+        if (from == to) {
+            for (index in 0 until rows.childCount) {
+                rows.getChildAt(index).animate().translationY(0f).setDuration(SLIDE_TIME).start()
+            }
+        } else {
+            rows.post { onDrop(from, to) }
+        }
     }
 
     /** Sabit değerler. */
     private companion object {
         /** Sürüklenen satırın yüksekliği. */
         const val LIFT = 12f
+
+        /** Satırların yer açma süresi (milisaniye). */
+        const val SLIDE_TIME = 120L
     }
 }

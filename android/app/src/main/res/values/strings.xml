@@ -40,6 +40,7 @@
     <string name="blocked">Engellenenler</string>
     <string name="blocked_help">Buradaki adresler listede olmasa da engellenir.</string>
     <string name="site_hint">example.com</string>
+    <string name="count_lists">%1$d liste</string>
     <string name="count">%1$d adres</string>
     <string name="list_empty">Henüz bir şey yok. Eklemek için + düğmesine dokun.</string>
     <string name="queries">Sorgu kaydı</string>

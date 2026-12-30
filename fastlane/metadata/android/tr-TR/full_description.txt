@@ -2,9 +2,9 @@ Gedik, sitelerin adresini şifreli DNS'ten alır. Bir site olağan bağlantıya 
 
 <b>Hafif:</b> Yalnızca DNS soruları ve doğrudan açılmayan sitelerin bağlantıları uygulamadan geçer. Video, oyun ve sesli görüşme gibi kalan trafik doğrudan akar.
 
-<b>Özel:</b> Uzak bir sunucusu yoktur. Şifreleme uygulama ile site arasında kalır; Gedik içeriği okuyamaz ve sertifika kurmaz. Reklam ve izleme içermez, ziyaret edilen adları telefona kaydetmez. İstersen açabileceğin sorgu kaydı yalnızca bellekte durur.
+<b>Özel:</b> Uzak bir sunucusu yoktur. Şifreleme uygulama ile site arasında kalır; Gedik içeriği okuyamaz ve sertifika kurmaz. Kullanıcıyı izlemez, ziyaret edilen adları telefona kaydetmez. İstersen açabileceğin sorgu kaydı yalnızca bellekte durur.
 
-<b>Reklam süzgeci:</b> İstersen reklam ve izleme adreslerini süzer. Kendi listeni ekleyebilir, istediğin adrese izin verebilirsin.
+<b>Adres engelleme:</b> İstersen istemediğin adresleri bütün uygulamalarda engeller. Kendi listeni ekleyebilir, istediğin adrese izin verebilirsin.
 
 <b>Kolay:</b> Tek düğme ve bir hızlı ayarlar kutucuğu. Root gerekmez. İstediğin uygulamaları dışarıda tutabilirsin.
 

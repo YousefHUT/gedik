@@ -1,1 +1,1 @@
-Added an ad filter, a query log and DNS server choice.
+New interface. Added address blocking, a query log and DNS server ordering.

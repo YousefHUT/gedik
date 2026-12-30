@@ -38,7 +38,13 @@ class MainActivity : Activity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         setContentView(R.layout.main)
-        fitBetweenBars()
+        fitBetweenBars { bars ->
+            // Alt çubuğun rengi ekranın en altına kadar uzanır, düğmeleri gezinme alanının üstünde kalır.
+            findViewById<View>(R.id.tabs).apply {
+                setPadding(0, 0, 0, bars.bottom)
+                layoutParams.height = resources.getDimensionPixelSize(R.dimen.tabs) + bars.bottom
+            }
+        }
         frame = findViewById(R.id.page)
         tabs = mapOf(
             R.id.tab_home to lazy { HomePage(this, frame, ::toggle) },

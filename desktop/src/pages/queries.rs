@@ -97,11 +97,8 @@ fn line(ui: &mut Ui, worker: &Worker, entry: &QueryEntry) {
             let time = RichText::new(local_time(entry.time)).monospace().color(STONE_SOFT);
             ui.label(time);
             ui.add_space(8.0);
-            ui.add_sized(
-                [84.0, ROW],
-                eframe::egui::Label::new(RichText::new(word).monospace().color(color)),
-            )
-            .on_hover_text(entry.verdict.text());
+            let verdict = RichText::new(format!("{word:<11}")).monospace().color(color);
+            ui.label(verdict).on_hover_text(entry.verdict.text());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let (text, group) = if entry.verdict.is_blocked() {
                     ("İzin ver", SiteGroup::Allowed)

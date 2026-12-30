@@ -51,8 +51,9 @@ bölümünden izin vermen gerekir. Bu sürüm yalnızca otomatik testlerle denen
 ## Kullanım
 
 - **Sol tık:** aç / kapat.
-- **Sağ tık:** durum, bağlantı testi, reklam süzgeci, DNS sunucusu, sorgu kaydı, oturumla birlikte başlatma.
-- **Android:** aynı ayarlar ana ekrandaki satırlardadır.
+- **Sağ tık:** aç / kapat, adres engelleme ve **Ayarlar…**
+- **Ayarlar penceresi:** engelleme listeleri, sorgu kaydı, DNS sunucuları, bağlantı testi, oturumla birlikte başlatma.
+- **Android:** aynı ayarlar uygulamanın alt sekmelerindedir.
 
 | Simge | Anlamı |
 |---|---|
@@ -71,30 +72,33 @@ gedik exclude add example.com   # bu siteye ve alt alan adlarına dokunma
 gedik off
 ```
 
-### Reklam süzgeci
+### Adres engelleme
 
-Reklam ve izleme adreslerini DNS cevabında süzer. Başta kapalıdır. Gedik liste taşımaz; ilk açılışta
+İstenmeyen adresleri DNS cevabında durdurur. Başta kapalıdır. Gedik liste taşımaz; ilk açılışta
 [AdGuard DNS listesini](https://github.com/AdguardTeam/AdguardSDNSFilter) indirir, istediğin listeleri de ekleyebilirsin.
 
 ```bash
-gedik filter on
-gedik filter status
-gedik filter update                                   # listeleri şimdi güncelle
-gedik filter every 3d                                 # 12h, 7d veya never
-gedik filter lists add https://example.com/liste.txt
-gedik filter allow add example.com                    # listede olsa da süzme
-gedik filter block add ads.example.com                # listede olmasa da süz
+gedik block on
+gedik block status
+gedik block update                                    # listeleri şimdi güncelle
+gedik block every 3d                                  # 12h, 7d veya never
+gedik block lists add https://example.com/liste.txt
+gedik block add example.net                           # listede olmasa da engelle
+gedik allow add example.com                           # listede olsa da engelleme
 ```
 
-**Bir servis çalışmıyorsa:** `gedik log on` yaz, servisi yeniden dene, `gedik log --blocked` ile süzülen adları gör ve
-gerekeni `gedik filter allow add` ile aç. Kayıt başta kapalıdır.
+**Bir servis çalışmıyorsa:** `gedik log on` yaz, servisi yeniden dene, `gedik log --blocked` ile engellenen adları gör ve
+gerekeni `gedik allow add` ile aç. Kayıt başta kapalıdır.
 
-### DNS sunucusu
+### DNS sunucuları
+
+Açık sunucular yukarıdan aşağıya denenir.
 
 ```bash
-gedik dns show
-gedik dns use quad9                                   # veya auto, https://dns.example.com/dns-query
-gedik dns order quad9 cloudflare google               # otomatikte yalnızca bunları, bu sırayla dene
+gedik dns list
+gedik dns move quad9 1                                # önce Quad9'u dene
+gedik dns off google                                  # bunu hiç kullanma
+gedik dns add https://dns.example.com/dns-query       # kendi sunucun
 ```
 
 Kaldırmak için: `gedik uninstall` (Linux'ta `sudo` ile). Windows'ta komutun tam yolu
@@ -124,8 +128,7 @@ uygulama ──HTTPS──▶ Gedik ──olduğu gibi──▶ site
 - Kapanınca veya çökünce yönlendirme kalkar. `hosts` dosyası ve tarayıcı ayarları değişmez.
 - Şifresiz aç/kapa izni yalnızca kuran kullanıcıya ve yalnızca Gedik servisi için verilir.
 - Telemetri yoktur. Sorulan adlar yalnızca sen sorgu kaydını açarsan ve yalnızca bellekte tutulur; kaydı kapatınca silinir.
-  Tepsideki **Kaydı göster** o anki kaydı geçici bir metin dosyasına yazıp açar.
-- Reklam süzgeci açıkken liste adreslerine bağlanılır; başka bilgi gönderilmez.
+- Adres engelleme açıkken liste adreslerine bağlanılır; başka bilgi gönderilmez.
 - DNS soruları internet sağlayıcısı yerine yukarıdaki DNS şirketlerine gider.
 
 ## Sınırlar
@@ -136,8 +139,8 @@ uygulama ──HTTPS──▶ Gedik ──olduğu gibi──▶ site
 - Linux'ta belirli bir ağ kartına sabitlenmiş (`SO_BINDTODEVICE`) uygulamaların bağlantıları kurulamayabilir.
 - macOS'ta bazı VPN'ler açıkken yönlendirme çalışmayabilir.
 - Zapret gibi aynı işi yapan programlarla birlikte çalışmaz; Gedik böyle bir program açıkken başlamaz.
-- Reklamı içerikle aynı adresten veren uygulamaların (YouTube gibi) reklamları süzülemez. Kendi şifreli DNS'ini kullanan
-  tarayıcılar da süzgece uğramaz.
+- Engelleme bütün adrese uygulanır; bir sayfanın yalnızca bir bölümü gizlenemez. Kendi şifreli DNS'ini kullanan
+  tarayıcılar engellemeye uğramaz.
 - Her ağda sonuç vereceğinin garantisi yoktur.
 
 Kullanıldığı yerdeki kurallara uymak kullanıcının sorumluluğundadır.
@@ -165,6 +168,8 @@ cd android
 
   `cargo test --features mobile --test mobile_network`, telefon çekirdeğini gerçek bir VPN arayüzü ve sahte internetle dener.
 
+Ayarlar penceresi `desktop/` klasöründedir: `cargo run -p gedik-settings`.
+
 İşletim sistemine bağlı kod `src/platform` altındadır; kalan modüller ortaktır. Telefon çekirdeği `src/mobile` altındadır
 ve yalnızca `mobile` özelliğiyle derlenir.
 
@@ -174,4 +179,4 @@ ortak testler yöntemi kendiliğinden denetler.
 ## Lisans
 
 [MIT](LICENSE). Windows paketindeki WinDivert ayrı bir projedir ve LGPLv3/GPLv2 ile dağıtılır; `windivert` Rust
-kütüphanesi LGPL-3.0 lisanslıdır.
+kütüphanesi LGPL-3.0 lisanslıdır. Android uygulamasındaki simgeler Google Material Icons kaynaklıdır (Apache 2.0).

@@ -3,7 +3,10 @@
 use crate::theme::STONE_SOFT;
 use crate::widgets;
 use crate::worker::{Command, Worker};
-use eframe::egui::{CursorIcon, RichText, Role, Sense, Ui, Vec2, WidgetInfo};
+use eframe::egui::{
+    Align, Button, CursorIcon, Key, Layout, Margin, RichText, Role, Sense, TextEdit, Ui, Vec2,
+    WidgetInfo,
+};
 use gedik::domain::{ServiceState, StatusReport};
 
 /// Bölümün yazılmakta olan metinleri.
@@ -47,16 +50,19 @@ impl Home {
             );
             let site = &mut self.site;
             ui.horizontal(|ui| {
-                let is_free = worker.busy().is_none();
-                let field = eframe::egui::TextEdit::singleline(site)
-                    .hint_text("example.com")
-                    .margin(eframe::egui::Margin::symmetric(10, 8))
-                    .desired_width(ui.available_width() - 90.0);
-                let entered = ui.add(field).lost_focus()
-                    && ui.input(|input| input.key_pressed(eframe::egui::Key::Enter));
-                if ui.add_enabled(is_free, eframe::egui::Button::new("Dene")).clicked() || entered {
-                    worker.send(Command::Test(site.clone()));
-                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let is_free = worker.busy().is_none();
+                    let clicked = ui.add_enabled(is_free, Button::new("Dene")).clicked();
+                    let field = TextEdit::singleline(site)
+                        .hint_text("example.com")
+                        .margin(Margin::symmetric(10, 8))
+                        .desired_width(f32::INFINITY);
+                    let entered = ui.add(field).lost_focus()
+                        && ui.input(|input| input.key_pressed(Key::Enter));
+                    if is_free && (clicked || entered) {
+                        worker.send(Command::Test(site.clone()));
+                    }
+                });
             });
             if let Some(text) = worker.busy().or(worker.tested()) {
                 ui.label(text);

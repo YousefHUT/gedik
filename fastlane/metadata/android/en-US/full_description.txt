@@ -2,9 +2,9 @@ Gedik resolves names over encrypted DNS. If a site does not answer an ordinary c
 
 <b>Light:</b> Only DNS queries and connections to sites that do not open directly pass through the app. Everything else, such as video, games and calls, flows directly.
 
-<b>Private:</b> There is no remote server. Encryption stays between your app and the site; Gedik cannot read the content and installs no certificates. No ads, no tracking, and visited names are never written to storage. An optional query log stays in memory only.
+<b>Private:</b> There is no remote server. Encryption stays between your app and the site; Gedik cannot read the content and installs no certificates. No tracking, and visited names are never written to storage. An optional query log stays in memory only.
 
-<b>Ad filter:</b> Optionally filters ad and tracker addresses. Add your own list, or allow any address you need.
+<b>Address blocking:</b> Optionally blocks unwanted addresses in every app. Add your own list, or allow any address you need.
 
 <b>Simple:</b> One button and a quick settings tile. No root. You can leave out any app you like.
 

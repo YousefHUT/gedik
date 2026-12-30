@@ -107,13 +107,15 @@ pub fn row<R>(ui: &mut Ui, name: &str, detail: &str, control: impl FnOnce(&mut U
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let result = control(ui);
             ui.add_space(8.0);
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.label(name);
-                if !detail.is_empty() {
+            if detail.is_empty() {
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.label(name));
+            } else {
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(name);
                     ui.label(RichText::new(detail).small().color(STONE_SOFT));
-                }
-            });
+                });
+            }
             result
         })
         .inner

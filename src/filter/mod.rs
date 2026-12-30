@@ -36,6 +36,9 @@ const NEVER: u64 = u64::MAX;
 pub struct FilterReport {
     /// Engellemenin açık olup olmadığı.
     pub is_on: bool,
+    /// Kullanılan bir liste olup olmadığı.
+    #[serde(default)]
+    pub has_lists: bool,
     /// Listelerdeki ad sayısı.
     pub rules: usize,
     /// Açılıştan beri engellenen soru sayısı.
@@ -52,9 +55,13 @@ impl FilterReport {
         if !self.is_on {
             return "Adres engelleme kapalı".to_owned();
         }
-        let mut parts = vec![format!("{} adres", self.rules)];
+        if self.rules == 0 && self.checked_at.is_none() && self.problem.is_none() && self.has_lists
+        {
+            return "Liste indiriliyor…".to_owned();
+        }
+        let mut parts = vec![format!("{} adres", grouped(self.rules as u64))];
         parts.extend(self.checked_at.map(|time| format!("{} güncellendi", ago(now(), time))));
-        parts.push(format!("{} soru engellendi", self.blocked));
+        parts.push(format!("{} soru engellendi", grouped(self.blocked)));
         let text = parts.join(" · ");
         match &self.problem {
             Some(problem) => format!("{text}\nSon güncelleme olmadı: {problem}"),
@@ -246,6 +253,7 @@ impl Filter {
         let active = self.active.read().expect("kilit bozulmaz");
         FilterReport {
             is_on: active.is_on,
+            has_lists: !active.lists.is_empty(),
             rules: active.rules.len(),
             blocked: self.blocked.load(Ordering::Relaxed),
             checked_at: active.checked_at,
@@ -335,6 +343,19 @@ impl Screen for Filter {
             _ => Some(message::reply_without_records(query, &question)),
         }
     }
+}
+
+/// Sayıyı üçerli gruplara ayırır: 211935 → 211.935.
+fn grouped(number: u64) -> String {
+    let digits = number.to_string();
+    let mut text = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push('.');
+        }
+        text.push(digit);
+    }
+    text
 }
 
 /// Şu anki Unix saniyesi.
@@ -493,6 +514,16 @@ mod tests {
         assert_eq!(filter.report().problem, None);
         assert!(ask(filter, "new.com", TYPE_A).is_some());
         assert!(ask(filter, "ads.com", TYPE_A).is_none());
+    }
+
+    /// Durum yazısı indirmeyi ve büyük sayıları anlaşılır göstermeli.
+    #[test]
+    fn describes_state() {
+        let mut report = FilterReport { is_on: true, has_lists: true, ..Default::default() };
+        assert_eq!(report.text(), "Liste indiriliyor…");
+        report.rules = 211_935;
+        assert_eq!(report.text(), "211.935 adres · 0 soru engellendi");
+        assert_eq!((grouped(7), grouped(1000)), ("7".to_owned(), "1.000".to_owned()));
     }
 
     /// "Yalnızca elle" seçiliyken liste bir kez inmeli, sonra kendiliğinden yenilenmemeli.

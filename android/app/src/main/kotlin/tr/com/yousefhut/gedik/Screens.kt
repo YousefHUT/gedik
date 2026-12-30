@@ -12,11 +12,16 @@ import android.widget.TextView
 import android.widget.Toast
 import kotlin.concurrent.thread
 
-/** Ekranın içeriğini durum ve gezinme çubuklarının arasına yerleştirir. */
-fun Activity.fitBetweenBars() {
+/**
+ * Ekranın içeriğini durum ve gezinme çubuklarının arasına yerleştirir.
+ *
+ * [fitBottom] verilirse alttaki boşluğu o yönetir.
+ */
+fun Activity.fitBetweenBars(fitBottom: ((android.graphics.Insets) -> Unit)? = null) {
     findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { view, insets ->
         val bars = insets.systemBarPadding()
-        view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        view.setPadding(bars.left, bars.top, bars.right, if (fitBottom == null) bars.bottom else 0)
+        fitBottom?.invoke(bars)
         insets
     }
 }
