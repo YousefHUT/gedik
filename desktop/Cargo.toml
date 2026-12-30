@@ -8,7 +8,8 @@ license = "MIT"
 publish = false
 
 [dependencies]
-eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+# `clipboard` olmadan kopyala-yapıştır hata vermez, yalnızca bu pencerenin içinde çalışır.
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 gedik = { path = ".." }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 
