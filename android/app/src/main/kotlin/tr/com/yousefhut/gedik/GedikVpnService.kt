@@ -49,7 +49,10 @@ class GedikVpnService : VpnService() {
         val tunnel = runCatching { openTunnel() }.onFailure { Log.e(TAG, "arayüz açılamadı", it) }
         val descriptor = tunnel.getOrNull()?.detachFd() ?: return turnOff()
         val watcher = NetworkWatcher(this, Core::enterNetwork)
-        val started = runCatching { Core.start(descriptor, watcher.currentDns()) }
+        val settings = CoreSettings(this)
+        val started = runCatching {
+            Core.start(descriptor, watcher.currentDns(), settings.folder, settings.cache)
+        }
         if (started.isFailure) {
             Log.e(TAG, "çekirdek başlayamadı", started.exceptionOrNull())
             return turnOff()

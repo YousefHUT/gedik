@@ -1,0 +1,1 @@
+Reklam süzgeci, sorgu kaydı ve DNS sunucusu seçimi eklendi.

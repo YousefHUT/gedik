@@ -49,6 +49,21 @@
             <TextView style="@style/RowTitle" android:text="@string/test" />
         </LinearLayout>
         <View style="@style/Line" />
+        <LinearLayout android:id="@+id/filter" style="@style/Row">
+            <TextView style="@style/RowTitle" android:text="@string/filter" />
+            <TextView android:id="@+id/filter_detail" style="@style/RowDetail" />
+        </LinearLayout>
+        <View style="@style/Line" />
+        <LinearLayout android:id="@+id/queries" style="@style/Row">
+            <TextView style="@style/RowTitle" android:text="@string/queries" />
+            <TextView style="@style/RowDetail" android:text="@string/queries_detail" />
+        </LinearLayout>
+        <View style="@style/Line" />
+        <LinearLayout android:id="@+id/dns" style="@style/Row">
+            <TextView style="@style/RowTitle" android:text="@string/dns" />
+            <TextView android:id="@+id/dns_detail" style="@style/RowDetail" />
+        </LinearLayout>
+        <View style="@style/Line" />
         <LinearLayout android:id="@+id/apps" style="@style/Row">
             <TextView style="@style/RowTitle" android:text="@string/apps" />
             <TextView style="@style/RowDetail" android:text="@string/apps_detail" />

@@ -320,7 +320,10 @@ impl Screen for Filter {
         drop(active);
         let now = now();
         self.wake_if_due(now);
-        self.log.add(now, &name, verdict);
+        // Adresten ad arama soruları bir siteye ait değildir, kayıtta yer tutmaz.
+        if !name.ends_with(".arpa") {
+            self.log.add(now, &name, verdict);
+        }
         if !verdict.is_blocked() {
             return None;
         }
@@ -419,6 +422,7 @@ mod tests {
         assert_eq!(ask(filter, "ok.ads.com", TYPE_A), None);
         assert_eq!(ask(filter, "mine.com", TYPE_A), empty("0.0.0.0"));
         assert_eq!(ask(filter, "other.com", TYPE_A), None);
+        assert_eq!(ask(filter, "1.1.1.1.in-addr.arpa", 12), None);
         filter.exclusions.write().unwrap().add("site.com".parse_host());
         assert_eq!(ask(filter, "site.com", TYPE_A), None);
         assert_eq!(filter.report().blocked, 4);

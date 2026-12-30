@@ -21,8 +21,8 @@ android {
         minSdk = 29
         targetSdk = 37
         // Sürüm 1.2.3 için kod 10203 olur.
-        versionCode = 105
-        versionName = "0.1.5"
+        versionCode = 106
+        versionName = "0.1.6"
     }
 
     signingConfigs {

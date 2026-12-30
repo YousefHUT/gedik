@@ -24,6 +24,18 @@
     <style name="DialogButton" parent="@android:style/Widget.DeviceDefault.Button.Borderless">
         <item name="android:textColor">@color/accent</item>
     </style>
+    <style name="PageTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingHorizontal">24dp</item>
+        <item name="android:paddingVertical">16dp</item>
+        <item name="android:textColor">@color/stone</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="SwitchRow" parent="Row">
+        <item name="android:orientation">horizontal</item>
+    </style>
     <style name="Row">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

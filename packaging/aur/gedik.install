@@ -5,6 +5,8 @@ post_install() {
 
 post_upgrade() {
   systemctl try-restart gedik.service 2>/dev/null || true
+  echo '==> Güncellemeyi tamamlamak için:  sudo /usr/bin/gedik install'
+  echo '==> To finish the update, run:     sudo /usr/bin/gedik install'
   echo '==> Tepsi simgesini yeniden aç. / Restart the tray icon.'
 }
 

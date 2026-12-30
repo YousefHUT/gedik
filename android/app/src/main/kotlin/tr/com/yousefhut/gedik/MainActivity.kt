@@ -10,7 +10,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
 import android.view.View
-import android.view.WindowInsets
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -42,22 +41,28 @@ class MainActivity : Activity() {
         detail = findViewById(R.id.detail)
         ring.setOnClickListener { toggle() }
         findViewById<View>(R.id.test).setOnClickListener { askSite() }
-        findViewById<View>(R.id.apps).setOnClickListener {
-            startActivity(Intent(this, AppsActivity::class.java))
-        }
+        link(R.id.filter, FilterActivity::class.java)
+        link(R.id.queries, QueriesActivity::class.java)
+        link(R.id.dns, DnsActivity::class.java)
+        link(R.id.apps, AppsActivity::class.java)
         findViewById<View>(R.id.always_on).setOnClickListener {
             startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
         }
-        findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { view, insets ->
-            val bars = insets.systemBarPadding()
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        fitBetweenBars()
+    }
+
+    /** Satıra dokununca verilen ekranı açar. */
+    private fun link(row: Int, screen: Class<out Activity>) {
+        findViewById<View>(row).setOnClickListener { startActivity(Intent(this, screen)) }
     }
 
     /** Ekran görününce durumu izlemeye başlar. */
     override fun onStart() {
         super.onStart()
+        val settings = CoreSettings(this)
+        findViewById<TextView>(R.id.filter_detail)
+            .setText(if (settings.isFilterOn) R.string.state_on else R.string.state_off)
+        findViewById<TextView>(R.id.dns_detail).text = settings.read("dns_label")
         VpnState.listen(refresh)
         tick()
     }
@@ -164,12 +169,3 @@ class MainActivity : Activity() {
         const val REQUEST_VPN = 1
     }
 }
-
-/** Durum ve gezinme çubuklarının kapladığı alan. */
-fun WindowInsets.systemBarPadding(): android.graphics.Insets =
-    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-        getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-    } else {
-        @Suppress("DEPRECATION")
-        systemWindowInsets
-    }

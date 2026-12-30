@@ -33,6 +33,15 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".FilterActivity"
+            android:exported="false"
+            android:label="@string/filter" />
+        <activity
+            android:name=".QueriesActivity"
+            android:exported="false"
+            android:label="@string/queries" />
+        <activity android:name=".DnsActivity" android:exported="false" android:label="@string/dns" />
         <activity android:name=".AppsActivity" android:exported="false" android:label="@string/apps" />
 
         <service

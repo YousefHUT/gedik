@@ -51,7 +51,8 @@ bölümünden izin vermen gerekir. Bu sürüm yalnızca otomatik testlerle denen
 ## Kullanım
 
 - **Sol tık:** aç / kapat.
-- **Sağ tık:** durum, bağlantı testi, oturumla birlikte başlatma.
+- **Sağ tık:** durum, bağlantı testi, reklam süzgeci, DNS sunucusu, sorgu kaydı, oturumla birlikte başlatma.
+- **Android:** aynı ayarlar ana ekrandaki satırlardadır.
 
 | Simge | Anlamı |
 |---|---|
@@ -68,6 +69,32 @@ gedik test                      # şifreli DNS çalışıyor mu?
 gedik test example.com          # bu siteye hangi yöntemle bağlanılıyor?
 gedik exclude add example.com   # bu siteye ve alt alan adlarına dokunma
 gedik off
+```
+
+### Reklam süzgeci
+
+Reklam ve izleme adreslerini DNS cevabında süzer. Başta kapalıdır. Gedik liste taşımaz; ilk açılışta
+[AdGuard DNS listesini](https://github.com/AdguardTeam/AdguardSDNSFilter) indirir, istediğin listeleri de ekleyebilirsin.
+
+```bash
+gedik filter on
+gedik filter status
+gedik filter update                                   # listeleri şimdi güncelle
+gedik filter every 3d                                 # 12h, 7d veya never
+gedik filter lists add https://example.com/liste.txt
+gedik filter allow add example.com                    # listede olsa da süzme
+gedik filter block add ads.example.com                # listede olmasa da süz
+```
+
+**Bir servis çalışmıyorsa:** `gedik log on` yaz, servisi yeniden dene, `gedik log --blocked` ile süzülen adları gör ve
+gerekeni `gedik filter allow add` ile aç. Kayıt başta kapalıdır.
+
+### DNS sunucusu
+
+```bash
+gedik dns show
+gedik dns use quad9                                   # veya auto, https://dns.example.com/dns-query
+gedik dns order quad9 cloudflare google               # otomatikte yalnızca bunları, bu sırayla dene
 ```
 
 Kaldırmak için: `gedik uninstall` (Linux'ta `sudo` ile). Windows'ta komutun tam yolu
@@ -96,7 +123,9 @@ uygulama ──HTTPS──▶ Gedik ──olduğu gibi──▶ site
   sistem servisi haklarıyla çalışır.
 - Kapanınca veya çökünce yönlendirme kalkar. `hosts` dosyası ve tarayıcı ayarları değişmez.
 - Şifresiz aç/kapa izni yalnızca kuran kullanıcıya ve yalnızca Gedik servisi için verilir.
-- Telemetri yoktur; ziyaret edilen adlar diske veya günlüğe yazılmaz.
+- Telemetri yoktur. Sorulan adlar yalnızca sen sorgu kaydını açarsan ve yalnızca bellekte tutulur; kaydı kapatınca silinir.
+  Tepsideki **Kaydı göster** o anki kaydı geçici bir metin dosyasına yazıp açar.
+- Reklam süzgeci açıkken liste adreslerine bağlanılır; başka bilgi gönderilmez.
 - DNS soruları internet sağlayıcısı yerine yukarıdaki DNS şirketlerine gider.
 
 ## Sınırlar
@@ -107,6 +136,8 @@ uygulama ──HTTPS──▶ Gedik ──olduğu gibi──▶ site
 - Linux'ta belirli bir ağ kartına sabitlenmiş (`SO_BINDTODEVICE`) uygulamaların bağlantıları kurulamayabilir.
 - macOS'ta bazı VPN'ler açıkken yönlendirme çalışmayabilir.
 - Zapret gibi aynı işi yapan programlarla birlikte çalışmaz; Gedik böyle bir program açıkken başlamaz.
+- Reklamı içerikle aynı adresten veren uygulamaların (YouTube gibi) reklamları süzülemez. Kendi şifreli DNS'ini kullanan
+  tarayıcılar da süzgece uğramaz.
 - Her ağda sonuç vereceğinin garantisi yoktur.
 
 Kullanıldığı yerdeki kurallara uymak kullanıcının sorumluluğundadır.

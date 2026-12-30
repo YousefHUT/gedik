@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Row"
+    android:background="@null">
+    <TextView android:id="@+id/name" style="@style/RowTitle" android:textSize="15sp" />
+    <TextView android:id="@+id/verdict" style="@style/RowDetail" />
+</LinearLayout>

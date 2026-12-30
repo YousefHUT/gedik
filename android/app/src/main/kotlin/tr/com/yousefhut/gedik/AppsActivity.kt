@@ -3,7 +3,6 @@ package tr.com.yousefhut.gedik
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.ListView
 import kotlin.concurrent.thread
@@ -28,11 +27,7 @@ class AppsActivity : Activity() {
         setContentView(R.layout.apps)
         list = findViewById(R.id.list)
         before = Preferences(this).excludedApps
-        findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { view, insets ->
-            val bars = insets.systemBarPadding()
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        fitBetweenBars()
         thread {
             val apps = loadApps()
             runOnUiThread { show(apps) }
