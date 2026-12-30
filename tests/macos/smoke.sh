@@ -29,7 +29,7 @@ out="$(gedik test $site)"; [[ "$out" == *bağlanıldı* ]]; check "site denemesi
 dig +short +time=3 $site | grep -q .; check "DNS cevap veriyor" $?
 sudo pfctl -s state 2>/dev/null | grep -qE 'udp .*<- [^ ]+:53 <- '; check "DNS Gedik'e yönlendi" $?
 
-out="$(gedik block on 2>&1)"; [[ "$out" =~ [0-9]{5,}\ adres ]]; check "liste indi" $? "$out"
+out="$(gedik block on 2>&1)"; [[ "$out" =~ [0-9]{2,3}\.[0-9]{3}\ adres ]]; check "liste indi" $? "$out"
 out="$(dig +short +time=3 doubleclick.net)"; [ "$out" = 0.0.0.0 ]; check "listedeki adres engelleniyor" $? "$out"
 gedik allow add doubleclick.net
 out="$(dig +short +time=3 doubleclick.net)"; [ -n "$out" ] && [ "$out" != 0.0.0.0 ]; check "izin verilen adres açılıyor" $? "$out"

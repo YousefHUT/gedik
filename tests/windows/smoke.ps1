@@ -56,7 +56,7 @@ function Lookup([string] $Name) {
     "$((Resolve-DnsName $Name -Type A -DnsOnly -ErrorAction SilentlyContinue | Where-Object IPAddress | Select-Object -First 1).IPAddress)"
 }
 $filter = AsUser 'block on'
-Check 'liste indi' ($filter -match '\d{5,} adres') $filter
+Check 'liste indi' ($filter -match '\d{2,3}\.\d{3} adres') $filter
 $address = Lookup 'doubleclick.net'
 Check 'listedeki adres engelleniyor' ($address -eq '0.0.0.0') $address
 $allowed = AsUser 'allow add doubleclick.net'
