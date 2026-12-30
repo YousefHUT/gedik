@@ -110,7 +110,7 @@ pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_write<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
-/// Reklam süzgecinin durumunu anlatan metni verir.
+/// Adres engellemenin durumunu anlatan metni verir.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_filterStatus<'a>(
     mut env: EnvUnowned<'a>,
@@ -120,7 +120,7 @@ pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_filterStatus<'a>(
         .resolve::<ThrowRuntimeExAndDefault>()
 }
 
-/// Reklam listelerini günceller ve sonucu anlatan metni verir; uzun sürebilir.
+/// Engelleme listelerini günceller ve sonucu anlatan metni verir; uzun sürebilir.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_updateLists<'a>(
     mut env: EnvUnowned<'a>,

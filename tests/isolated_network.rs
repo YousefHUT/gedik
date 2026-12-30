@@ -9,7 +9,7 @@ mod world;
 use gedik::control::{Request, request};
 use gedik::daemon::{self, DaemonConfig};
 use gedik::dns::message::{TYPE_A, TYPE_AAAA};
-use gedik::domain::{ServiceState, SiteTest, StatusReport};
+use gedik::domain::{DnsServer, PROVIDERS, ServiceState, SiteTest, StatusReport};
 use gedik::filter::{FilterReport, Verdict};
 use gedik::platform::{NftRedirector, read_network};
 use gedik::relay::{ProbeTarget, probe_all};
@@ -161,7 +161,7 @@ async fn scenario(roots: RootCertStore) {
     assert_eq!(ask("picked.com", TYPE_A).await, wrong);
     assert!(open("picked.com", SITE_V4, &connector).await.is_err());
 
-    println!("-- açık: reklam süzgeci");
+    println!("-- açık: adres engelleme");
     check_filter(&socket, &folder).await;
 
     println!("-- açık: DNS seçimi");
@@ -177,16 +177,16 @@ async fn scenario(roots: RootCertStore) {
     assert_eq!(request(&socket, Request::Status).await.unwrap(), None);
 }
 
-/// Süzgecin son durumunu ister.
+/// Engellemenin son durumunu ister.
 async fn filter_report(socket: &Path, wanted: Request) -> FilterReport {
     request(socket, wanted).await.unwrap().unwrap().filter.unwrap()
 }
 
-/// Liste kendiliğinden inmeli, adlar süzülmeli ve kaydedilmeli; elle değişen dosya fark edilmeli.
+/// Liste kendiliğinden inmeli, adlar engellenmeli ve kaydedilmeli; elle değişen dosya fark edilmeli.
 async fn check_filter(socket: &Path, folder: &SettingsFolder) {
     let empty: Vec<IpAddr> = vec!["0.0.0.0".parse().unwrap()];
     let right: Vec<IpAddr> = vec![SITE_V4.parse().unwrap()];
-    assert_eq!(ask("ads.com", TYPE_A).await, right, "süzgeç başta kapalı olmalı");
+    assert_eq!(ask("ads.com", TYPE_A).await, right, "engelleme başta kapalı olmalı");
     folder.save_lists_text("https://lists.com/moved").unwrap();
     folder.save_sites_text(SiteGroup::Allowed, "ok.ads.com").unwrap();
     let on = Settings { filter: true, record_queries: true, ..Settings::default() };
@@ -219,17 +219,22 @@ async fn check_filter(socket: &Path, folder: &SettingsFolder) {
     assert_eq!(ask("plain.com", TYPE_A).await, right);
 }
 
-/// Adıyla yazılan sunucu kullanılmalı; ulaşılamayan sunucu yerine sessizce başkasına geçilmemeli.
+/// Adıyla yazılan sunucu kullanılmalı; ulaşılamayan sunucu yerine kapalı olanlara geçilmemeli.
 async fn check_dns_choice(socket: &Path, folder: &SettingsFolder) {
     for (server, state) in [
         ("https://dns.com/dns-query", ServiceState::Working),
         ("https://203.0.113.50/dns-query", ServiceState::Offline),
-        ("auto", ServiceState::Working),
     ] {
-        let settings = Settings { dns: server.parse().unwrap(), ..Settings::default() };
+        let mut settings = Settings::default();
+        settings.dns.add(server.parse().unwrap());
+        for provider in &PROVIDERS {
+            settings.dns.set_on(&DnsServer::Provider(provider), false).unwrap();
+        }
         folder.save(&settings).unwrap();
         assert_eq!(refresh(socket).await.state, state, "{server}");
     }
+    folder.save(&Settings::default()).unwrap();
+    assert_eq!(refresh(socket).await.state, ServiceState::Working);
 }
 
 /// Hiçbir yöntem bağlantıyı bozmamalı; adı bölen her yöntem paket düşüren kuraldan geçmeli.

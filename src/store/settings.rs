@@ -1,7 +1,7 @@
 //! Ayar klasöründeki bütün dosyalar.
 
 use super::{FileSiteStore, SiteStore};
-use crate::domain::{DnsChoice, HostName, ProviderOrder, SiteList};
+use crate::domain::{DnsList, HostName, SiteList};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::io;
@@ -35,11 +35,9 @@ pub const INTERVALS: [(u32, &str); 6] = [
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// Soruların gittiği şifreli DNS sunucusu.
-    pub dns: DnsChoice,
-    /// Otomatik seçimde denenecek sunucular ve sıraları.
-    pub automatic: ProviderOrder,
-    /// Reklam süzgecinin açık olup olmadığı.
+    /// Soruların gittiği şifreli DNS sunucuları ve sıraları.
+    pub dns: DnsList,
+    /// Adres engellemenin açık olup olmadığı.
     pub filter: bool,
     /// Listelerin kaç saatte bir yenileneceği; 0 yalnızca elle demektir.
     pub update_hours: u32,
@@ -50,13 +48,7 @@ pub struct Settings {
 impl Default for Settings {
     /// İlk kurulumdaki ayarlar.
     fn default() -> Self {
-        Self {
-            dns: DnsChoice::Auto,
-            automatic: ProviderOrder::default(),
-            filter: false,
-            update_hours: WEEKLY,
-            record_queries: false,
-        }
+        Self { dns: DnsList::default(), filter: false, update_hours: WEEKLY, record_queries: false }
     }
 }
 
@@ -65,9 +57,9 @@ impl Default for Settings {
 pub enum SiteGroup {
     /// Gedik'in hiç dokunmadığı siteler.
     Excluded,
-    /// Listede olsa da süzülmeyen adresler.
+    /// Listede olsa da engellenmeyen adresler.
     Allowed,
-    /// Listede olmasa da süzülen adresler.
+    /// Listede olmasa da engellenen adresler.
     Blocked,
 }
 
@@ -185,7 +177,7 @@ impl SettingsFolder {
 
     /// Siteyi listeye ekler; site zaten listedeyse `false` döner.
     ///
-    /// İzin verilen ve süzülen listeler birbirinin tersidir: birine giren ad diğerinden çıkar.
+    /// İzin verilen ve engellenen listeler birbirinin tersidir: birine giren ad diğerinden çıkar.
     pub fn add_site(&self, group: SiteGroup, host: &HostName) -> io::Result<bool> {
         let opposite = match group {
             SiteGroup::Excluded => None,
@@ -319,8 +311,11 @@ mod tests {
         assert_eq!(folder.load().unwrap(), Settings::default());
         let before = folder.fingerprint();
         let settings = Settings {
-            dns: "quad9".parse().unwrap(),
-            automatic: ProviderOrder::parse(["google"]).unwrap(),
+            dns: {
+                let mut dns = DnsList::default();
+                dns.move_to(&"quad9".parse().unwrap(), 0);
+                dns
+            },
             filter: true,
             update_hours: 0,
             record_queries: true,
@@ -351,7 +346,7 @@ mod tests {
         assert!("http://example.com/a".parse::<ListAddress>().is_err());
     }
 
-    /// İzin verilen ad süzülenlerden çıkmalı; tersi de geçerli olmalı.
+    /// İzin verilen ad engellenenlerden çıkmalı; tersi de geçerli olmalı.
     #[test]
     fn allowed_and_blocked_exclude_each_other() {
         let dir = tempfile::tempdir().unwrap();

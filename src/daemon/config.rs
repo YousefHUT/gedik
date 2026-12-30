@@ -27,7 +27,7 @@ pub struct DaemonConfig {
     pub read_network: NetworkReader,
     /// Kurallar yazılıp servis hazır olunca çağrılır.
     pub on_ready: Box<dyn Fn() + Send + Sync>,
-    /// Otomatik seçimde ayarların yerine kullanılacak sunucular; yalnızca testler verir.
+    /// Hazır sunucuların yerine kullanılacak adresler; yalnızca testler verir.
     pub doh_servers: Option<Vec<SocketAddr>>,
     /// Güvenilen kök sertifikalar.
     pub roots: RootCertStore,

@@ -3,7 +3,7 @@
 use super::guide::Guide;
 use super::{DNS_ADDRESS, MTU, TunDevice};
 use crate::dns::{Responder, SecureLookup, message};
-use crate::domain::{ProviderOrder, SiteList, SiteTest};
+use crate::domain::{SiteList, SiteTest};
 use crate::filter::{Filter, HttpsListSource};
 use crate::firewall::{Redirects, TrafficRedirector};
 use crate::net;
@@ -35,7 +35,7 @@ pub struct MobileConfig {
     pub settings: PathBuf,
     /// İndirilen listelerin klasörü.
     pub cache: PathBuf,
-    /// Otomatik seçimde ayarların yerine kullanılacak sunucular; yalnızca testler verir.
+    /// Hazır sunucuların yerine kullanılacak adresler; yalnızca testler verir.
     pub doh_servers: Option<Vec<SocketAddr>>,
     /// Güvenilen kök sertifikalar.
     pub roots: RootCertStore,
@@ -65,9 +65,9 @@ pub struct Mobile {
     lookup: Arc<SecureLookup>,
     /// Şifreli DNS'in sunucuları.
     resolver: Arc<DohResolver>,
-    /// Otomatik seçimde ayarların yerine kullanılan sunucular.
+    /// Hazır sunucuların yerine kullanılan adresler; yalnızca testler verir.
     fixed_servers: Option<Vec<SocketAddr>>,
-    /// Reklam süzgeci.
+    /// Adres engelleme.
     filter: Arc<Filter>,
     /// Ayar dosyaları.
     folder: SettingsFolder,
@@ -84,9 +84,7 @@ pub struct Mobile {
 impl Mobile {
     /// Çekirdeği kurar; paket okumaya [`Self::serve`] ile başlanır.
     pub fn new(config: MobileConfig) -> Arc<Self> {
-        let servers =
-            config.doh_servers.clone().unwrap_or_else(|| ProviderOrder::default().addresses());
-        let resolver = Arc::new(DohResolver::new(servers, config.roots.clone()));
+        let resolver = Arc::new(DohResolver::new(config.roots.clone()));
         let exclusions = Arc::new(RwLock::new(SiteList::default()));
         let lookup = Arc::new(SecureLookup::new(exclusions.clone(), resolver.clone()));
         let memory = Arc::new(StrategyMemory::default());
@@ -120,9 +118,7 @@ impl Mobile {
     /// Ayar dosyalarını okuyup uygular; okunamayan ayar eski hâlinde kalır.
     fn read_settings(&self) {
         let applied = self.folder.load().and_then(|settings| {
-            let automatic =
-                self.fixed_servers.clone().unwrap_or_else(|| settings.automatic.addresses());
-            self.resolver.choose(&settings.dns, &automatic);
+            self.resolver.configure(&settings.dns, self.fixed_servers.as_deref());
             self.filter.apply(&settings)
         });
         if let Err(error) = applied {
@@ -137,7 +133,7 @@ impl Mobile {
         self.lookup.check().await;
     }
 
-    /// Reklam süzgeci.
+    /// Adres engelleme.
     pub fn filter(&self) -> &Filter {
         &self.filter
     }

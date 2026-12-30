@@ -29,13 +29,14 @@ out="$(gedik test $site)"; [[ "$out" == *bağlanıldı* ]]; check "site denemesi
 dig +short +time=3 $site | grep -q .; check "DNS cevap veriyor" $?
 sudo pfctl -s state 2>/dev/null | grep -qE 'udp .*<- [^ ]+:53 <- '; check "DNS Gedik'e yönlendi" $?
 
-out="$(gedik filter on 2>&1)"; [[ "$out" =~ [0-9]{5,}\ adres ]]; check "liste indi" $? "$out"
-out="$(dig +short +time=3 doubleclick.net)"; [ "$out" = 0.0.0.0 ]; check "reklam adresi süzülüyor" $? "$out"
-gedik filter allow add doubleclick.net
+out="$(gedik block on 2>&1)"; [[ "$out" =~ [0-9]{5,}\ adres ]]; check "liste indi" $? "$out"
+out="$(dig +short +time=3 doubleclick.net)"; [ "$out" = 0.0.0.0 ]; check "listedeki adres engelleniyor" $? "$out"
+gedik allow add doubleclick.net
 out="$(dig +short +time=3 doubleclick.net)"; [ -n "$out" ] && [ "$out" != 0.0.0.0 ]; check "izin verilen adres açılıyor" $? "$out"
-out="$(gedik filter off 2>&1)"; [[ "$out" == *kapalı* ]]; check "süzgeç kapandı" $? "$out"
-out="$(gedik dns use quad9 2>&1)"; [[ "$out" == Açık* && "$out" != *ulaşılamıyor* ]]; check "DNS sunucusu seçildi" $? "$out"
-gedik dns use auto
+out="$(gedik block off 2>&1)"; [[ "$out" == *kapalı* ]]; check "engelleme kapandı" $? "$out"
+for server in cloudflare google adguard dnssb opendns; do gedik dns off $server >/dev/null; done
+out="$(gedik test 2>&1)"; [[ "$out" == Açık* && "$out" != *ulaşılamıyor* ]]; check "DNS sunucusu seçildi" $? "$out"
+for server in cloudflare google adguard dnssb opendns; do gedik dns on $server >/dev/null; done
 
 out="$(gedik off 2>&1)"; check "yönetici olmadan kapanıyor" $? "$out"
 [ -z "$(rules)" ]; check "kapanınca kural kalmadı" $?

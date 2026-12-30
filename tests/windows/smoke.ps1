@@ -50,23 +50,24 @@ Check 'bağlantı aktarıcıdan geçti' ($relayed.Count -gt 0) "$($relayed.Count
 $slow.WaitForExit()
 Check 'başka kullanıcı ayarları okuyamaz' (-not ((icacls (Join-Path $env:ProgramData 'Gedik')) -match 'Users|Everyone'))
 
-Write-Host '-- reklam süzgeci ve DNS seçimi'
+Write-Host '-- adres engelleme ve DNS seçimi'
 function Lookup([string] $Name) {
     ipconfig /flushdns | Out-Null
     "$((Resolve-DnsName $Name -Type A -DnsOnly -ErrorAction SilentlyContinue | Where-Object IPAddress | Select-Object -First 1).IPAddress)"
 }
-$filter = AsUser 'filter on'
+$filter = AsUser 'block on'
 Check 'liste indi' ($filter -match '\d{5,} adres') $filter
 $address = Lookup 'doubleclick.net'
-Check 'reklam adresi süzülüyor' ($address -eq '0.0.0.0') $address
-$allowed = AsUser 'filter allow add doubleclick.net'
+Check 'listedeki adres engelleniyor' ($address -eq '0.0.0.0') $address
+$allowed = AsUser 'allow add doubleclick.net'
 $address = Lookup 'doubleclick.net'
 Check 'izin verilen adres açılıyor' ($address -and $address -ne '0.0.0.0') "$allowed $address"
-$off = AsUser 'filter off'
-Check 'süzgeç kapandı' ($off -match 'kapalı') $off
-$dns = AsUser 'dns use quad9'
+$off = AsUser 'block off'
+Check 'engelleme kapandı' ($off -match 'kapalı') $off
+foreach ($server in 'cloudflare', 'google', 'adguard', 'dnssb', 'opendns') { AsUser "dns off $server" | Out-Null }
+$dns = AsUser 'test'
 Check 'DNS sunucusu seçildi' ($dns -match 'Açık' -and $dns -notmatch 'ulaşılamıyor') $dns
-AsUser 'dns use auto' | Out-Null
+foreach ($server in 'cloudflare', 'google', 'adguard', 'dnssb', 'opendns') { AsUser "dns on $server" | Out-Null }
 
 Write-Host '-- sorunlu ağ'
 $drop = Start-Process $Dropper -ArgumentList $site -PassThru -WindowStyle Hidden

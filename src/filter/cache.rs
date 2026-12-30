@@ -18,7 +18,7 @@ pub struct Stamp {
     pub etag: Option<String>,
     /// Son denetlenme anı (Unix saniyesi).
     pub checked_at: u64,
-    /// Süzülen ad sayısı.
+    /// Engellenen ad sayısı.
     blocked: usize,
     /// İzin verilen ad sayısı.
     allowed: usize,

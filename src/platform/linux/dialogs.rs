@@ -3,25 +3,21 @@
 use super::paths::ICON;
 use crate::tray::Dialogs;
 use async_trait::async_trait;
-use std::io;
-use std::path::Path;
-use std::process::Stdio;
 use tokio::process::Command;
 
 /// `kdialog`, yoksa `zenity` kullanan pencereler.
 pub struct DesktopDialogs;
 
 impl DesktopDialogs {
-    /// Önce `kdialog`, o yoksa `zenity` çalıştırır; onaylandıysa yazılan metni döner.
-    async fn ask(kdialog: &[&str], zenity: &[&str]) -> Option<String> {
+    /// Önce `kdialog`, o yoksa `zenity` çalıştırır; onaylandıysa `true` döner.
+    async fn ask(kdialog: &[&str], zenity: &[&str]) -> bool {
         for (program, arguments) in [("kdialog", kdialog), ("zenity", zenity)] {
             if let Ok(output) = Command::new(program).args(arguments).output().await {
-                let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-                return output.status.success().then_some(text);
+                return output.status.success();
             }
         }
         eprintln!("pencere açmak için kdialog veya zenity gerekli");
-        None
+        false
     }
 }
 
@@ -31,21 +27,7 @@ impl Dialogs for DesktopDialogs {
     async fn confirm(&self, question: &str) -> bool {
         let kdialog = ["--title", "Gedik", "--yesno", question];
         let zenity = ["--question", "--title", "Gedik", "--text", question];
-        Self::ask(&kdialog, &zenity).await.is_some()
-    }
-
-    /// Yazı penceresi açar.
-    async fn prompt(&self, question: &str, initial: &str) -> Option<String> {
-        let kdialog = ["--title", "Gedik", "--inputbox", question, initial];
-        let zenity = ["--entry", "--title", "Gedik", "--text", question, "--entry-text", initial];
-        Self::ask(&kdialog, &zenity).await.filter(|text| !text.is_empty())
-    }
-
-    /// Dosyayı masaüstünün metin düzenleyicisinde açar.
-    async fn open(&self, path: &Path) -> io::Result<()> {
-        let mut command = Command::new("xdg-open");
-        command.arg(path).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-        command.spawn().map(drop)
+        Self::ask(&kdialog, &zenity).await
     }
 
     /// Masaüstü bildirimi gönderir.

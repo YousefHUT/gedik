@@ -21,9 +21,9 @@ pub enum Request {
     Refresh,
     /// Verilen siteye bağlanmayı denetir.
     Test(String),
-    /// Reklam süzgecinin durumunu ister.
+    /// Adres engellemenin durumunu ister.
     Filter,
-    /// Reklam listelerini hemen günceller.
+    /// Engelleme listelerini hemen günceller.
     UpdateLists,
     /// Son sorulan adları ister.
     Queries,
@@ -39,7 +39,7 @@ pub struct Reply {
     pub servers: Vec<ServerReport>,
     /// Site denemesi istendiyse sonucu.
     pub test: Option<SiteTest>,
-    /// Süzgeç sorulduysa veya listeler güncellendiyse durumu.
+    /// Engelleme sorulduysa veya listeler güncellendiyse durumu.
     #[serde(default)]
     pub filter: Option<FilterReport>,
     /// Sorulduysa kayıttaki sorular, yeniden eskiye.

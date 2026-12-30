@@ -4,7 +4,7 @@ use super::dialogs::DesktopDialogs;
 use crate::app::App;
 use crate::tray::{Action, Entry, Session, Snapshot, TrayView, icon, menu};
 use async_trait::async_trait;
-use ksni::menu::{CheckmarkItem, MenuItem, StandardItem, Submenu};
+use ksni::menu::{CheckmarkItem, MenuItem, StandardItem};
 use ksni::{Handle, TrayMethods};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
@@ -85,23 +85,16 @@ impl GedikTray {
             Entry::Note(label) => {
                 StandardItem { label, enabled: false, ..Default::default() }.into()
             }
-            Entry::Item { label, enabled, action } => StandardItem {
+            Entry::Item { label, action } => StandardItem {
                 label,
-                enabled,
-                activate: Box::new(move |tray: &mut Self, _| tray.send(action.clone())),
+                activate: Box::new(move |tray: &mut Self, _| tray.send(action)),
                 ..Default::default()
             }
             .into(),
             Entry::Check { label, checked, action } => CheckmarkItem {
                 label,
                 checked,
-                activate: Box::new(move |tray: &mut Self, _| tray.send(action.clone())),
-                ..Default::default()
-            }
-            .into(),
-            Entry::Group { label, entries } => Submenu {
-                label,
-                submenu: entries.into_iter().map(Self::item).collect(),
+                activate: Box::new(move |tray: &mut Self, _| tray.send(action)),
                 ..Default::default()
             }
             .into(),

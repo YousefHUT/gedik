@@ -90,12 +90,12 @@ pub fn reload() {
     }
 }
 
-/// Reklam süzgecinin durumunu anlatan metin; servis kapalıysa boştur.
+/// Adres engellemenin durumunu anlatan metin; servis kapalıysa boştur.
 pub fn filter_status() -> String {
     running().as_ref().map(|service| service.mobile.filter().report().text()).unwrap_or_default()
 }
 
-/// Reklam listelerini günceller ve sonucu anlatan metni döner; uzun sürebilir.
+/// Engelleme listelerini günceller ve sonucu anlatan metni döner; uzun sürebilir.
 pub fn update_lists() -> String {
     let (sender, finished) = mpsc::channel();
     {
@@ -105,7 +105,7 @@ pub fn update_lists() -> String {
         };
         let mobile = service.mobile.clone();
         service.runtime.spawn(async move {
-            // Sorun varsa süzgecin durumunda yer alır.
+            // Sorun varsa engellemenin durumunda yer alır.
             let _ = mobile.filter().update().await;
             let _ = sender.send(mobile.filter().report().text());
         });
@@ -113,7 +113,7 @@ pub fn update_lists() -> String {
     finished.recv_timeout(UPDATE_TIMEOUT).unwrap_or_else(|_| "Güncelleme bitmedi".to_owned())
 }
 
-/// Kayıttaki sorular: satır başına sekmeyle ayrılmış ad, süzüldüyse `1`, karar ve geçen süre.
+/// Kayıttaki sorular: satır başına sekmeyle ayrılmış ad, engellendiyse `1`, karar ve geçen süre.
 pub fn queries() -> String {
     let entries = running().as_ref().map(|service| service.mobile.filter().queries());
     let now = now();

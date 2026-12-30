@@ -33,7 +33,7 @@ enum Route {
 
 /// DNS sorularını cevaplayan ve siteleri ilk görüşte deneyen bileşen.
 pub struct Guide {
-    /// Sorulara verilen ilk cevap: süzgeç, sonra şifreli DNS.
+    /// Sorulara verilen ilk cevap: engelleme, sonra şifreli DNS.
     responder: Responder,
     /// Şifreli DNS.
     lookup: Arc<SecureLookup>,
@@ -89,7 +89,7 @@ impl Guide {
         let Some(reply) = self.responder.answer(query).await else {
             return self.ask_network(query).await;
         };
-        // Süzülen adın boş adresi olduğu gibi verilir, siteye bağlanılmaz.
+        // Engellenen adın boş adresi olduğu gibi verilir, siteye bağlanılmaz.
         if message::addresses(&reply).iter().any(IpAddr::is_unspecified) {
             return Some(reply);
         }

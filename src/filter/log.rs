@@ -19,14 +19,14 @@ pub enum Verdict {
     Passed,
     /// Kullanıcı izin verdiği için cevaplandı.
     Allowed,
-    /// Kullanıcının süzdüğü bir ad.
+    /// Kullanıcının engellediği bir ad.
     BlockedByUser,
     /// İndirilen listedeki bir ad.
     BlockedByList,
 }
 
 impl Verdict {
-    /// Adın süzülüp süzülmediğini söyler.
+    /// Adın engellenip engellenmediğini söyler.
     pub fn is_blocked(self) -> bool {
         matches!(self, Self::BlockedByUser | Self::BlockedByList)
     }
@@ -36,8 +36,8 @@ impl Verdict {
         match self {
             Self::Passed => "geçti",
             Self::Allowed => "izin verildi",
-            Self::BlockedByUser => "süzüldü (senin listen)",
-            Self::BlockedByList => "süzüldü (reklam listesi)",
+            Self::BlockedByUser => "engellendi (senin listen)",
+            Self::BlockedByList => "engellendi (indirilen liste)",
         }
     }
 }

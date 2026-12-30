@@ -34,9 +34,9 @@ pub const SLOW_V4: &str = "203.0.113.20";
 pub const CUT_V4: &str = "203.0.113.30";
 /// İlk paketi ikinci kez isteyen sitenin adresi.
 pub const RETRY_V4: &str = "203.0.113.40";
-/// Reklam listesi sunan sitenin adresi; adını bütün taşıyan ilk paket ona ulaşmaz.
+/// Engelleme listesi sunan sitenin adresi; adını bütün taşıyan ilk paket ona ulaşmaz.
 pub const LISTS_V4: &str = "203.0.113.60";
-/// Sitenin sunduğu reklam listesi.
+/// Sitenin sunduğu engelleme listesi.
 pub const LIST: &str = "! liste\n||ads.com^\n||tracker.com^\n";
 /// Hiç açılmayan IPv6 adresi.
 pub const BROKEN_V6: &str = "2001:db8:2::dead";
@@ -226,7 +226,7 @@ pub fn serve_pages(address: &str, config: Arc<ServerConfig>, delay: Duration) {
     });
 }
 
-/// Reklam listesini HTTP/1.1 ile sunar; `/moved` adresi listeye yönlendirir, sürümü bilene yeniden göndermez.
+/// Engelleme listesini HTTP/1.1 ile sunar; `/moved` adresi listeye yönlendirir, sürümü bilene yeniden göndermez.
 pub fn serve_list(config: Arc<ServerConfig>) {
     let listener = std::net::TcpListener::bind((LISTS_V4, 443)).unwrap();
     std::thread::spawn(move || {

@@ -2,7 +2,7 @@
 
 use crate::conflict;
 use crate::control::{self, Reply, Request, ServiceController};
-use crate::domain::{DnsChoice, HostName, ProviderOrder, SiteList, SiteTest, StatusReport};
+use crate::domain::{DnsList, HostName, SiteList, SiteTest, StatusReport};
 use crate::filter::{FilterReport, QueryEntry};
 use crate::platform::{self, paths};
 use crate::store::{FileFlag, ListAddress, Settings, SettingsFolder, SiteGroup};
@@ -94,19 +94,14 @@ impl App {
         self.refresh().await
     }
 
-    /// Soruların gideceği DNS sunucusunu seçer; servis kapalıysa `None` döner.
-    pub async fn choose_dns(&self, choice: DnsChoice) -> io::Result<Option<Reply>> {
-        self.change_settings(|settings| settings.dns = choice).await
-    }
-
-    /// Otomatik seçimdeki sırayı değiştirir; servis kapalıysa `None` döner.
-    pub async fn order_dns(
+    /// DNS sunucularının listesini değiştirir; servis kapalıysa `None` döner.
+    pub async fn edit_dns(
         &self,
-        edit: impl FnOnce(&mut ProviderOrder) -> Result<(), String>,
+        edit: impl FnOnce(&mut DnsList) -> Result<(), String>,
     ) -> io::Result<Option<Reply>> {
-        let mut order = self.folder.load()?.automatic;
-        edit(&mut order).map_err(io::Error::other)?;
-        self.change_settings(|settings| settings.automatic = order).await
+        let mut dns = self.folder.load()?.dns;
+        edit(&mut dns).map_err(io::Error::other)?;
+        self.change_settings(|settings| settings.dns = dns).await
     }
 
     /// Verilen amaçtaki siteleri okur.
@@ -128,25 +123,25 @@ impl App {
         self.refresh_if(changed).await
     }
 
-    /// Reklam listesi adresi ekler; adres zaten varsa `false` döner.
+    /// Engelleme listesi adresi ekler; adres zaten varsa `false` döner.
     pub async fn add_list(&self, text: &str) -> io::Result<bool> {
         let changed = self.folder.add_list(&text.parse::<ListAddress>()?)?;
         self.refresh_if(changed).await
     }
 
-    /// Reklam listesi adresini siler; adres yoksa `false` döner.
+    /// Engelleme listesi adresini siler; adres yoksa `false` döner.
     pub async fn remove_list(&self, text: &str) -> io::Result<bool> {
         let changed = self.folder.remove_list(&text.parse::<ListAddress>()?)?;
         self.refresh_if(changed).await
     }
 
-    /// Reklam süzgecinin durumunu verir; servis kapalıysa `None` döner.
+    /// Adres engellemenin durumunu verir; servis kapalıysa `None` döner.
     pub async fn filter_report(&self) -> io::Result<Option<FilterReport>> {
         let reply = control::request(&self.endpoint, Request::Filter).await?;
         Ok(reply.and_then(|reply| reply.filter))
     }
 
-    /// Reklam listelerini hemen günceller; servis kapalıysa `None` döner.
+    /// Engelleme listelerini hemen günceller; servis kapalıysa `None` döner.
     pub async fn update_lists(&self) -> io::Result<Option<FilterReport>> {
         let reply = control::request(&self.endpoint, Request::UpdateLists).await?;
         Ok(reply.and_then(|reply| reply.filter))
@@ -202,9 +197,14 @@ mod tests {
         assert!(app.remove_site(group, "example.com").await.unwrap());
         assert!(app.sites(group).unwrap().is_empty());
         assert!(app.add_list("https://example.com/list.txt").await.unwrap());
-        assert!(app.choose_dns("quad9".parse().unwrap()).await.unwrap().is_none());
-        assert!(app.order_dns(|_| Err("olmaz".to_owned())).await.is_err());
-        assert_eq!(app.settings().unwrap().dns.label(), "Quad9");
+        let quad9 = "quad9".parse().unwrap();
+        let reply = app.edit_dns(|dns| {
+            dns.move_to(&quad9, 0);
+            Ok(())
+        });
+        assert!(reply.await.unwrap().is_none());
+        assert!(app.edit_dns(|_| Err("olmaz".to_owned())).await.is_err());
+        assert_eq!(app.settings().unwrap().dns.entries()[0].server, quad9);
         assert_eq!(app.filter_report().await.unwrap(), None);
         assert!(app.turn_on().await.unwrap_err().to_string().starts_with("zapret"));
         assert_eq!(app.status().await.unwrap(), None);

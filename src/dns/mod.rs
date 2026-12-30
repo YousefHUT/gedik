@@ -15,10 +15,10 @@ pub trait Screen: Send + Sync {
     fn screen(&self, query: &[u8]) -> Option<Vec<u8>>;
 }
 
-/// Uygulamaların sorularını önce süzgece, sonra şifreli DNS'e götüren bileşen.
+/// Uygulamaların sorularını önce engellemeye, sonra şifreli DNS'e götüren bileşen.
 #[derive(Clone)]
 pub struct Responder {
-    /// Süzgeç.
+    /// Engelleme.
     screen: Arc<dyn Screen>,
     /// Şifreli DNS.
     lookup: Arc<SecureLookup>,

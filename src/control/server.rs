@@ -27,7 +27,7 @@ pub struct Job {
 
 /// Sokette dinler; yalnızca `owner` ve kök kullanıcının isteklerini kabul eder.
 ///
-/// Durum ve süzgeç soruları hemen cevaplanır, diğer istekler `jobs` kuyruğuna girer.
+/// Durum ve engelleme soruları hemen cevaplanır, diğer istekler `jobs` kuyruğuna girer.
 pub async fn serve(
     path: &Path,
     owner: u32,
@@ -68,7 +68,7 @@ async fn answer(
         Request::Filter => Reply { filter: Some(filter.report()), ..Reply::new(report()) },
         Request::Queries => Reply { queries: filter.queries(), ..Reply::new(report()) },
         Request::UpdateLists => {
-            // Sorun varsa süzgecin durumunda yer alır.
+            // Sorun varsa engellemenin durumunda yer alır.
             let _ = filter.update().await;
             Reply { filter: Some(filter.report()), ..Reply::new(report()) }
         }
@@ -139,7 +139,7 @@ mod tests {
                 let second = request(&path, Request::Refresh).await.unwrap().unwrap();
                 assert_eq!(second.status.state, ServiceState::Working);
                 let third = request(&path, Request::UpdateLists).await.unwrap().unwrap();
-                assert!(!third.filter.unwrap().is_on, "kapalı süzgeç durumunu bildirmeli");
+                assert!(!third.filter.unwrap().is_on, "kapalıyken de durum bildirilmeli");
             } else {
                 assert!(first.is_err());
             }

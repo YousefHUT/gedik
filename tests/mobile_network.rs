@@ -104,7 +104,7 @@ async fn scenario(roots: RootCertStore) {
     assert_eq!(mobile.test("plain.com".into()).await, SiteTest::Direct);
     assert!(matches!(mobile.test("picked.com".into()).await, SiteTest::Split(_)));
 
-    println!("-- reklam süzgeci");
+    println!("-- adres engelleme");
     folder.save_lists_text("https://lists.com/list.txt").unwrap();
     folder.save(&Settings { filter: true, record_queries: true, ..Settings::default() }).unwrap();
     mobile.reload().await;

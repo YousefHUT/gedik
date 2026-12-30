@@ -2,7 +2,7 @@
 
 use super::Resolver;
 use crate::dns::message::{self, TYPE_A, TYPE_AAAA};
-use crate::domain::{DnsAddress, DnsChoice, ServerReport};
+use crate::domain::{DnsAddress, DnsList, PROVIDERS, ServerReport};
 use crate::net;
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -111,34 +111,43 @@ pub struct DohResolver {
 }
 
 impl DohResolver {
-    /// Verilen sunucular ve kök sertifikalarla istemci kurar.
-    pub fn new(automatic: Vec<SocketAddr>, roots: RootCertStore) -> Self {
+    /// Verilen kök sertifikalara güvenen istemci kurar; başta hazır sunucuları kullanır.
+    pub fn new(roots: RootCertStore) -> Self {
         let mut config = net::tls_config(roots);
         config.alpn_protocols = vec![b"h2".to_vec()];
-        Self::with_connector(automatic, TlsConnector::from(Arc::new(config)))
+        let resolver = Self::with_connector(Vec::new(), TlsConnector::from(Arc::new(config)));
+        resolver.configure(&DnsList::default(), None);
+        resolver
     }
 
     /// Hazır bir TLS bağlayıcısıyla istemci kurar.
     fn with_connector(automatic: Vec<SocketAddr>, connector: TlsConnector) -> Self {
         let preferred = AtomicUsize::new(0);
         let resolver = Self { connector, servers: RwLock::default(), preferred };
-        resolver.choose(&DnsChoice::Auto, &automatic);
+        resolver.use_servers(automatic.iter().copied().map(DnsAddress::from).collect(), &automatic);
         resolver
     }
 
-    /// Soruların gideceği sunucuyu değiştirir; eski bağlantılar bırakılır.
+    /// Kullanıcının listesini uygular; eski bağlantılar bırakılır.
     ///
-    /// `automatic`, otomatik seçimde denenecek sunucuların sırasıdır.
-    pub fn choose(&self, choice: &DnsChoice, automatic: &[SocketAddr]) {
+    /// `stand_in` verilirse hazır sunucuların yerine o adresler kullanılır; bunu yalnızca testler ister.
+    pub fn configure(&self, list: &DnsList, stand_in: Option<&[SocketAddr]>) {
+        let known: Vec<_> =
+            PROVIDERS.iter().map(|one| SocketAddr::new(one.address.into(), 443)).collect();
+        self.use_servers(list.addresses(stand_in), stand_in.unwrap_or(&known));
+    }
+
+    /// Sunucuları değiştirir; `guides`, adıyla verilen sunucuların yerini bulmak için sorulur.
+    fn use_servers(&self, addresses: Vec<DnsAddress>, guides: &[SocketAddr]) {
         let server = |address| {
             Arc::new(Server {
                 address,
-                guides: automatic.to_vec(),
+                guides: guides.to_vec(),
                 connector: self.connector.clone(),
                 connection: Mutex::default(),
             })
         };
-        let servers = choice.servers(automatic).into_iter().map(server).collect();
+        let servers = addresses.into_iter().map(server).collect();
         *self.servers.write().expect("kilit bozulmaz") = servers;
         self.preferred.store(0, Ordering::Relaxed);
     }

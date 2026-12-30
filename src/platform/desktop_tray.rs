@@ -13,7 +13,7 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tray_icon::menu::{
-    CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
+    CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem,
 };
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
@@ -130,7 +130,7 @@ impl DesktopTray {
         let actions = Arc::new(Mutex::new(Actions::new()));
         let (menu_actions, menu_sender) = (actions.clone(), sender.clone());
         MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
-            let action = menu_actions.lock().expect("kilit bozulmaz").get(&event.id).cloned();
+            let action = menu_actions.lock().expect("kilit bozulmaz").get(&event.id).copied();
             if let Some(action) = action {
                 let _ = menu_sender.send(action);
             }
@@ -156,7 +156,7 @@ impl DesktopTray {
 
     /// Simgeyi ve menüyü yeni bilgiye göre değiştirir.
     fn show(&mut self, snapshot: Snapshot) {
-        if self.shown.as_ref() == Some(&snapshot) {
+        if self.shown == Some(snapshot) {
             return;
         }
         let headline = snapshot.headline();
@@ -194,22 +194,15 @@ impl DesktopTray {
 fn build(entry: &Entry, actions: &mut Actions) -> tray_icon::menu::Result<Box<dyn IsMenuItem>> {
     Ok(match entry {
         Entry::Note(label) => Box::new(MenuItem::new(label, false, None)),
-        Entry::Item { label, enabled, action } => {
-            let item = MenuItem::new(label, *enabled, None);
-            actions.insert(item.id().clone(), action.clone());
+        Entry::Item { label, action } => {
+            let item = MenuItem::new(label, true, None);
+            actions.insert(item.id().clone(), *action);
             Box::new(item)
         }
         Entry::Check { label, checked, action } => {
             let item = CheckMenuItem::new(label, true, *checked, None);
-            actions.insert(item.id().clone(), action.clone());
+            actions.insert(item.id().clone(), *action);
             Box::new(item)
-        }
-        Entry::Group { label, entries } => {
-            let group = Submenu::new(label, true);
-            for entry in entries {
-                group.append(build(entry, actions)?.as_ref())?;
-            }
-            Box::new(group)
         }
         Entry::Line => Box::new(PredefinedMenuItem::separator()),
     })

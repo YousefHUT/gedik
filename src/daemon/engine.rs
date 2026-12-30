@@ -5,7 +5,7 @@ use super::config::NetworkReader;
 use super::network::Network;
 use crate::control::Reply;
 use crate::dns::{Forwarder, Responder, SecureLookup};
-use crate::domain::{ProviderOrder, ServiceState, SiteList, SiteTest, StatusReport};
+use crate::domain::{ServiceState, SiteList, SiteTest, StatusReport};
 use crate::filter::{Filter, HttpsListSource};
 use crate::firewall::{Redirects, TrafficRedirector};
 use crate::net;
@@ -34,9 +34,9 @@ pub struct Engine {
     lookup: Arc<SecureLookup>,
     /// Şifreli DNS'in sunucuları.
     resolver: Arc<DohResolver>,
-    /// Otomatik seçimde ayarların yerine kullanılan sunucular.
+    /// Hazır sunucuların yerine kullanılan adresler; yalnızca testler verir.
     fixed_servers: Option<Vec<SocketAddr>>,
-    /// Reklam süzgeci.
+    /// Adres engelleme.
     filter: Arc<Filter>,
     /// Ayar dosyaları.
     folder: SettingsFolder,
@@ -54,7 +54,7 @@ pub struct Engine {
     network: Option<Network>,
     /// Ağ bilgisinin kaynağı.
     read_network: NetworkReader,
-    /// Süzgecin güncelleme görevi.
+    /// Engellemenin güncelleme görevi.
     _tasks: JoinSet<()>,
 }
 
@@ -67,9 +67,7 @@ impl Engine {
         let exclusions = Arc::new(RwLock::new(SiteList::default()));
         let memory = Arc::new(StrategyMemory::default());
         let redirector = config.redirector;
-        let servers =
-            config.doh_servers.clone().unwrap_or_else(|| ProviderOrder::default().addresses());
-        let resolver = Arc::new(DohResolver::new(servers, config.roots.clone()));
+        let resolver = Arc::new(DohResolver::new(config.roots.clone()));
         let lookup = Arc::new(SecureLookup::new(exclusions.clone(), resolver.clone()));
         let context = Arc::new(RelayContext {
             exclusions: exclusions.clone(),
@@ -144,7 +142,7 @@ impl Engine {
         Ok(true)
     }
 
-    /// Reklam süzgeci.
+    /// Adres engelleme.
     pub fn filter(&self) -> Arc<Filter> {
         self.filter.clone()
     }
@@ -163,9 +161,7 @@ impl Engine {
             Err(error) => eprintln!("dokunulmayan siteler okunamadı: {error}"),
         }
         let applied = self.folder.load().and_then(|settings| {
-            let automatic =
-                self.fixed_servers.clone().unwrap_or_else(|| settings.automatic.addresses());
-            self.resolver.choose(&settings.dns, &automatic);
+            self.resolver.configure(&settings.dns, self.fixed_servers.as_deref());
             self.filter.apply(&settings)
         });
         if let Err(error) = applied {

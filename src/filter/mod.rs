@@ -1,4 +1,4 @@
-//! Reklam ve izleme adlarını DNS cevabında süzme.
+//! İstenmeyen adresleri DNS cevabında engelleme.
 
 mod cache;
 mod download;
@@ -30,14 +30,14 @@ const RETRY_AFTER: u64 = 15 * 60;
 /// Kendiliğinden güncelleme yapılmayacağını belirten an.
 const NEVER: u64 = u64::MAX;
 
-/// Süzgecin arayüzlere bildirdiği durum.
+/// Engellemenin arayüzlere bildirdiği durum.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FilterReport {
-    /// Süzgecin açık olup olmadığı.
+    /// Engellemenin açık olup olmadığı.
     pub is_on: bool,
     /// Listelerdeki ad sayısı.
     pub rules: usize,
-    /// Açılıştan beri süzülen soru sayısı.
+    /// Açılıştan beri engellenen soru sayısı.
     pub blocked: u64,
     /// Listelerin en eskisinin son denetlenme anı (Unix saniyesi).
     pub checked_at: Option<u64>,
@@ -49,11 +49,11 @@ impl FilterReport {
     /// Durumu kullanıcıya gösterilecek metne çevirir.
     pub fn text(&self) -> String {
         if !self.is_on {
-            return "Reklam süzgeci kapalı".to_owned();
+            return "Adres engelleme kapalı".to_owned();
         }
         let mut parts = vec![format!("{} adres", self.rules)];
         parts.extend(self.checked_at.map(|time| format!("{} güncellendi", ago(now(), time))));
-        parts.push(format!("{} soru süzüldü", self.blocked));
+        parts.push(format!("{} soru engellendi", self.blocked));
         let text = parts.join(" · ");
         match &self.problem {
             Some(problem) => format!("{text}\nSon güncelleme olmadı: {problem}"),
@@ -62,10 +62,10 @@ impl FilterReport {
     }
 }
 
-/// Süzgecin o an kullandığı ayarlar ve kurallar.
+/// Engellemenin o an kullandığı ayarlar ve kurallar.
 #[derive(Default)]
 struct Active {
-    /// Süzgecin açık olup olmadığı.
+    /// Engellemenin açık olup olmadığı.
     is_on: bool,
     /// Listelerin kaç saatte bir yenileneceği; 0 yalnızca elle demektir.
     update_hours: u32,
@@ -73,7 +73,7 @@ struct Active {
     lists: Vec<ListAddress>,
     /// Kullanıcının izin verdiği adresler.
     allowed: SiteList,
-    /// Kullanıcının süzdüğü adresler.
+    /// Kullanıcının engellediği adresler.
     blocked: SiteList,
     /// Bütün listelerin birleşik kuralları.
     rules: RuleSet,
@@ -125,13 +125,13 @@ pub struct Filter {
     cache: ListCache,
     /// Listeleri indiren parça.
     source: Arc<dyn ListSource>,
-    /// Gedik'in dokunmadığı siteler; süzgeç de dokunmaz.
+    /// Gedik'in dokunmadığı siteler; engelleme de dokunmaz.
     exclusions: Arc<RwLock<SiteList>>,
     /// Kullanılan ayarlar ve kurallar.
     active: RwLock<Active>,
     /// Sorulan adların kaydı.
     log: QueryLog,
-    /// Süzülen soru sayısı.
+    /// Engellenen soru sayısı.
     blocked: AtomicU64,
     /// Sonraki güncellemenin anı (Unix saniyesi).
     next_update: AtomicU64,
@@ -144,7 +144,7 @@ pub struct Filter {
 }
 
 impl Filter {
-    /// Kapalı bir süzgeç kurar; ayarlar [`Self::apply`] ile verilir.
+    /// Kapalı durumda kurar; ayarlar [`Self::apply`] ile verilir.
     pub fn new(
         folder: SettingsFolder,
         cache: PathBuf,
@@ -202,7 +202,7 @@ impl Filter {
         loop {
             self.wake.notified().await;
             if let Err(error) = self.update().await {
-                eprintln!("reklam listesi güncellenemedi: {error}");
+                eprintln!("engelleme listesi güncellenemedi: {error}");
             }
         }
     }
@@ -213,7 +213,7 @@ impl Filter {
         let lists = {
             let active = self.active.read().expect("kilit bozulmaz");
             if !active.is_on {
-                return Err(io::Error::other("önce reklam süzgecini aç"));
+                return Err(io::Error::other("önce adres engellemeyi aç"));
             }
             active.lists.clone()
         };
@@ -240,7 +240,7 @@ impl Filter {
         problem.map_or(Ok(()), |problem| Err(io::Error::other(problem)))
     }
 
-    /// Süzgecin durumu.
+    /// Engellemenin durumu.
     pub fn report(&self) -> FilterReport {
         let active = self.active.read().expect("kilit bozulmaz");
         FilterReport {
@@ -281,7 +281,7 @@ impl Filter {
             }
         };
         if let Err(error) = self.cache.save(address, &list) {
-            eprintln!("reklam listesi saklanamadı: {error}");
+            eprintln!("engelleme listesi saklanamadı: {error}");
         }
         Ok(list)
     }
@@ -307,7 +307,7 @@ impl Filter {
 }
 
 impl Screen for Filter {
-    /// Süzülen ada boş adres verir; soru başkasına sorulmalıysa `None` döner.
+    /// Engellenen ada boş adres verir; soru başkasına sorulmalıysa `None` döner.
     fn screen(&self, query: &[u8]) -> Option<Vec<u8>> {
         let active = self.active.read().expect("kilit bozulmaz");
         if !active.is_on && !self.log.is_on() {
@@ -341,7 +341,7 @@ pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// Süzgecin testleri.
+/// Engellemenin testleri.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -373,7 +373,7 @@ mod tests {
         }
     }
 
-    /// Geçici klasörde çalışan süzgeç.
+    /// Geçici klasörde çalışan deneme ortamı.
     struct Lab {
         /// Klasör; test bitince silinir.
         _dir: tempfile::TempDir,
@@ -381,11 +381,11 @@ mod tests {
         folder: SettingsFolder,
         /// Listelerin kaynağı.
         source: Arc<FakeSource>,
-        /// Denenen süzgeç.
+        /// Denenen bileşen.
         filter: Arc<Filter>,
     }
 
-    /// Süzgeci verilen liste içeriğiyle kurar.
+    /// Ortamı verilen liste içeriğiyle kurar.
     fn lab(text: Option<&'static str>) -> Lab {
         let dir = tempfile::tempdir().unwrap();
         let folder = SettingsFolder::new(dir.path().into());
@@ -396,23 +396,23 @@ mod tests {
         Lab { _dir: dir, folder, source, filter }
     }
 
-    /// Süzgeci açık olan ayarlar.
+    /// Engellemenin açık olduğu ayarlar.
     fn on() -> Settings {
         Settings { filter: true, record_queries: true, ..Settings::default() }
     }
 
-    /// Adın süzgeçten aldığı adresler; süzülmüyorsa `None`.
+    /// Adın aldığı adresler; engellenmiyorsa `None`.
     fn ask(filter: &Filter, name: &str, kind: u16) -> Option<Vec<IpAddr>> {
         filter.screen(&message::build_query(name, kind)).map(|reply| message::addresses(&reply))
     }
 
-    /// Kullanıcının listeleri indirilen listeden önce gelmeli, dokunulmayan site süzülmemeli.
+    /// Kullanıcının listeleri indirilen listeden önce gelmeli, dokunulmayan site engellenmemeli.
     #[tokio::test]
     async fn user_lists_win() {
         let Lab { folder, filter, .. } = &lab(Some("||ads.com^\n||site.com^\n@@||mine.com^\n"));
         folder.save_sites_text(SiteGroup::Allowed, "ok.ads.com").unwrap();
         folder.save_sites_text(SiteGroup::Blocked, "mine.com").unwrap();
-        assert_eq!(ask(filter, "ads.com", TYPE_A), None, "kapalı süzgeç karışmamalı");
+        assert_eq!(ask(filter, "ads.com", TYPE_A), None, "kapalıyken karışmamalı");
         filter.apply(&on()).unwrap();
         filter.update().await.unwrap();
         let empty = |text: &str| Some(vec![text.parse::<IpAddr>().unwrap()]);

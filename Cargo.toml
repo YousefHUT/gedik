@@ -26,6 +26,7 @@ webpki-roots = "1"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 clap = { version = "4", features = ["derive"] }
+jiff = "1.1"
 
 [target.'cfg(unix)'.dependencies]
 ipstack = { version = "1", optional = true }
@@ -72,7 +73,7 @@ name = "mobile_network"
 required-features = ["mobile"]
 
 [workspace]
-members = ["android/native"]
+members = ["android/native", "desktop"]
 default-members = ["."]
 
 [workspace.lints.rust]

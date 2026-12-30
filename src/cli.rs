@@ -1,9 +1,10 @@
 //! Terminal komutları.
 
 use crate::app::App;
+use crate::clock::local_time;
 use crate::control::Reply;
-use crate::domain::{DnsChoice, ProviderOrder, StatusReport};
-use crate::filter::{FilterReport, ago, now};
+use crate::domain::{DnsAddress, DnsServer, StatusReport};
+use crate::filter::{FilterReport, QueryEntry};
 use crate::platform;
 use crate::store::{Settings, SiteGroup};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -46,10 +47,13 @@ enum Command {
     /// Gedik'in dokunmayacağı siteleri yönetir
     #[command(subcommand)]
     Exclude(SiteCommand),
-    /// Reklam süzgecini yönetir
+    /// Adres engellemeyi yönetir
     #[command(subcommand)]
-    Filter(FilterCommand),
-    /// Şifreli DNS sunucusunu seçer
+    Block(BlockCommand),
+    /// Hiçbir zaman engellenmeyecek adresleri yönetir
+    #[command(subcommand)]
+    Allow(SiteCommand),
+    /// Şifreli DNS sunucularını ve sıralarını yönetir
     #[command(subcommand)]
     Dns(DnsCommand),
     /// Son sorulan adları gösterir
@@ -57,7 +61,7 @@ enum Command {
         /// Kaydı açar veya kapatır
         #[arg(value_enum)]
         switch: Option<Switch>,
-        /// Yalnızca süzülen adları gösterir
+        /// Yalnızca engellenen adları gösterir
         #[arg(long)]
         blocked: bool,
     },
@@ -81,9 +85,9 @@ enum Switch {
     Off,
 }
 
-/// Reklam süzgeci komutları.
+/// Adres engelleme komutları.
 #[derive(Subcommand)]
-enum FilterCommand {
+enum BlockCommand {
     /// Açar
     On,
     /// Kapatır
@@ -98,15 +102,21 @@ enum FilterCommand {
         #[arg(value_parser = parse_interval)]
         interval: u32,
     },
-    /// Liste adreslerini yönetir
+    /// İndirilen listelerin adreslerini yönetir
     #[command(subcommand)]
     Lists(ListCommand),
-    /// Listede olsa da süzülmeyen adresleri yönetir
-    #[command(subcommand)]
-    Allow(SiteCommand),
-    /// Listede olmasa da süzülen adresleri yönetir
-    #[command(subcommand)]
-    Block(SiteCommand),
+    /// Adresi engeller; alt alan adları da kapsanır
+    Add {
+        /// Alan adı veya bağlantı
+        site: String,
+    },
+    /// Adresin engelini kaldırır
+    Remove {
+        /// Alan adı
+        site: String,
+    },
+    /// Senin engellediğin adresleri gösterir
+    List,
 }
 
 /// Liste adresi komutları.
@@ -129,18 +139,35 @@ enum ListCommand {
 /// DNS sunucusu komutları.
 #[derive(Subcommand)]
 enum DnsCommand {
-    /// Seçili sunucuyu ve hazır sunucuları gösterir
-    Show,
-    /// Sunucuyu seçer
-    Use {
-        /// `auto`, hazır sunucunun kısa adı veya `https://` adresi
-        server: DnsChoice,
+    /// Sunucuları deneme sırasıyla gösterir
+    List,
+    /// Sunucuyu kullanır
+    On {
+        /// Hazır sunucunun kısa adı veya eklenen adres
+        server: DnsServer,
     },
-    /// Otomatik seçimde denenecek sunucuları sırasıyla belirler; yazılmayanlar denenmez
-    Order {
-        /// Hazır sunucuların kısa adları
-        #[arg(required = true)]
-        servers: Vec<String>,
+    /// Sunucuyu kullanmaz
+    Off {
+        /// Hazır sunucunun kısa adı veya eklenen adres
+        server: DnsServer,
+    },
+    /// Kendi sunucunu en üste ekler
+    Add {
+        /// `https://` adresi
+        address: DnsAddress,
+    },
+    /// Eklediğin sunucuyu siler
+    Remove {
+        /// Silinecek adres
+        server: DnsServer,
+    },
+    /// Sunucunun sırasını değiştirir
+    Move {
+        /// Hazır sunucunun kısa adı veya eklenen adres
+        server: DnsServer,
+        /// Yeni sıra; ilk denenen 1'dir
+        #[arg(value_parser = clap::value_parser!(u16).range(1..))]
+        position: u16,
     },
 }
 
@@ -205,7 +232,8 @@ async fn run_app_command(app: &App, command: Command) -> io::Result<()> {
         Command::Exclude(command) => {
             run_site_command(app, SiteGroup::Excluded, command).await?;
         }
-        Command::Filter(command) => run_filter_command(app, command).await?,
+        Command::Block(command) => run_block_command(app, command).await?,
+        Command::Allow(command) => run_site_command(app, SiteGroup::Allowed, command).await?,
         Command::Dns(command) => run_dns_command(app, command).await?,
         Command::Log { switch: Some(switch), .. } => {
             let on = switch == Switch::On;
@@ -238,86 +266,98 @@ async fn run_site_command(app: &App, group: SiteGroup, command: SiteCommand) -> 
     Ok(())
 }
 
-/// Reklam süzgeci komutunu çalıştırır.
-async fn run_filter_command(app: &App, command: FilterCommand) -> io::Result<()> {
+/// Adres engelleme komutunu çalıştırır.
+async fn run_block_command(app: &App, command: BlockCommand) -> io::Result<()> {
+    let group = SiteGroup::Blocked;
     match command {
-        FilterCommand::On => {
+        BlockCommand::On => {
             app.change_settings(|settings| settings.filter = true).await?;
             say!("Liste indiriliyor…");
             print_filter(app.update_lists().await?.as_ref(), &app.settings()?);
         }
-        FilterCommand::Off => {
+        BlockCommand::Off => {
             app.change_settings(|settings| settings.filter = false).await?;
             print_filter(app.filter_report().await?.as_ref(), &app.settings()?);
         }
-        FilterCommand::Status => {
+        BlockCommand::Status => {
             print_filter(app.filter_report().await?.as_ref(), &app.settings()?);
         }
-        FilterCommand::Update => {
+        BlockCommand::Update => {
             print_filter(app.update_lists().await?.as_ref(), &app.settings()?);
         }
-        FilterCommand::Every { interval } => {
+        BlockCommand::Every { interval } => {
             app.change_settings(|settings| settings.update_hours = interval).await?;
             say!("Listeler: {}", interval_text(interval));
         }
-        FilterCommand::Lists(ListCommand::Add { url }) => {
+        BlockCommand::Lists(ListCommand::Add { url }) => {
             let added = app.add_list(&url).await?;
             say!("{}", if added { "Eklendi" } else { "Zaten listede" });
         }
-        FilterCommand::Lists(ListCommand::Remove { url }) => {
+        BlockCommand::Lists(ListCommand::Remove { url }) => {
             let removed = app.remove_list(&url).await?;
             say!("{}", if removed { "Çıkarıldı" } else { "Listede yok" });
         }
-        FilterCommand::Lists(ListCommand::List) => {
+        BlockCommand::Lists(ListCommand::List) => {
             for list in app.folder().lists()? {
                 say!("{list}");
             }
         }
-        FilterCommand::Allow(command) => run_site_command(app, SiteGroup::Allowed, command).await?,
-        FilterCommand::Block(command) => run_site_command(app, SiteGroup::Blocked, command).await?,
+        BlockCommand::Add { site } => {
+            run_site_command(app, group, SiteCommand::Add { site }).await?;
+        }
+        BlockCommand::Remove { site } => {
+            run_site_command(app, group, SiteCommand::Remove { site }).await?;
+        }
+        BlockCommand::List => run_site_command(app, group, SiteCommand::List).await?,
     }
     Ok(())
 }
 
 /// DNS sunucusu komutunu çalıştırır.
 async fn run_dns_command(app: &App, command: DnsCommand) -> io::Result<()> {
-    match command {
-        DnsCommand::Show => {
-            let settings = app.settings()?;
-            say!("Seçili: {}", settings.dns.label());
-            say!("Otomatik sıra:");
-            for (index, (provider, is_used)) in settings.automatic.entries().iter().enumerate() {
-                let place = if *is_used { format!("{}.", index + 1) } else { "–".to_owned() };
-                say!("  {place:<2} {:<11} {} {}", provider.id, provider.label, provider.address);
+    let reply = match command {
+        DnsCommand::List => {
+            for (index, entry) in app.settings()?.dns.entries().iter().enumerate() {
+                let state = if entry.on { "açık" } else { "kapalı" };
+                say!("{}. {state:<7} {:<12} {}", index + 1, entry.server, entry.server.label());
             }
+            return Ok(());
         }
-        DnsCommand::Use { server } => print_reply(app.choose_dns(server).await?.as_ref()),
-        DnsCommand::Order { servers } => {
-            let order = ProviderOrder::parse(servers.iter().map(String::as_str))
-                .map_err(io::Error::other)?;
-            let reply = app.order_dns(|current| {
-                *current = order;
+        DnsCommand::On { server } => app.edit_dns(|dns| dns.set_on(&server, true)).await?,
+        DnsCommand::Off { server } => app.edit_dns(|dns| dns.set_on(&server, false)).await?,
+        DnsCommand::Remove { server } => app.edit_dns(|dns| dns.remove(&server)).await?,
+        DnsCommand::Add { address } => {
+            app.edit_dns(|dns| {
+                dns.add(address);
                 Ok(())
-            });
-            print_reply(reply.await?.as_ref());
+            })
+            .await?
         }
-    }
+        DnsCommand::Move { server, position } => {
+            app.edit_dns(|dns| {
+                dns.move_to(&server, usize::from(position) - 1);
+                Ok(())
+            })
+            .await?
+        }
+    };
+    print_reply(reply.as_ref());
     Ok(())
 }
 
-/// Süzgecin durumunu ve güncelleme sıklığını yazar; servis kapalıysa ayarını söyler.
+/// Engellemenin durumunu ve güncelleme sıklığını yazar; servis kapalıysa ayarını söyler.
 fn print_filter(report: Option<&FilterReport>, settings: &Settings) {
     match report {
         Some(report) => say!("{}", report.text()),
-        None if settings.filter => say!("Reklam süzgeci açık; Gedik açılınca çalışacak"),
-        None => say!("Reklam süzgeci kapalı"),
+        None if settings.filter => say!("Adres engelleme açık; Gedik açılınca çalışacak"),
+        None => say!("Adres engelleme kapalı"),
     }
     if settings.filter {
         say!("Listeler: {}", interval_text(settings.update_hours));
     }
 }
 
-/// Kayıttaki soruları terminale yazar.
+/// Kayıttaki soruları eskiden yeniye terminale yazar.
 async fn print_queries(app: &App, only_blocked: bool) -> io::Result<()> {
     if !app.settings()?.record_queries {
         say!("Sorgu kaydı kapalı; açmak için: gedik log on");
@@ -327,11 +367,16 @@ async fn print_queries(app: &App, only_blocked: bool) -> io::Result<()> {
         print_report(None);
         return Ok(());
     };
-    let now = now();
-    for entry in queries.iter().filter(|entry| !only_blocked || entry.verdict.is_blocked()) {
-        say!("{:<14} {:<26} {}", ago(now, entry.time), entry.verdict.text(), entry.name);
+    for entry in queries.iter().rev().filter(|entry| !only_blocked || entry.verdict.is_blocked()) {
+        say!("{}", log_line(entry));
     }
     Ok(())
+}
+
+/// Sorguyu tarih, saat, karar ve ad içeren tek satıra çevirir.
+pub fn log_line(entry: &QueryEntry) -> String {
+    let QueryEntry { time, name, verdict } = entry;
+    format!("{}  {:<28}  {name}", local_time(*time), verdict.text())
 }
 
 /// Saat olarak verilen aralığı okunur metne çevirir.
@@ -395,8 +440,9 @@ mod tests {
     fn commands_are_consistent() {
         use clap::CommandFactory;
         Cli::command().debug_assert();
-        let line = ["gedik", "dns", "use", "https://dns.example.com/x"];
+        let line = ["gedik", "dns", "add", "https://dns.example.com/x"];
         assert!(Cli::try_parse_from(line).is_ok());
-        assert!(Cli::try_parse_from(["gedik", "dns", "use", "http://a.com"]).is_err());
+        assert!(Cli::try_parse_from(["gedik", "dns", "add", "http://a.com"]).is_err());
+        assert!(Cli::try_parse_from(["gedik", "dns", "move", "quad9", "0"]).is_err());
     }
 }

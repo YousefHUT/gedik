@@ -1,4 +1,4 @@
-//! Reklam listelerini okuma ve adları karşılaştırma.
+//! Engelleme listelerini okuma ve adları karşılaştırma.
 
 use std::io::{self, BufRead};
 use std::net::IpAddr;
@@ -20,16 +20,16 @@ enum Scope {
 /// Bir listenin ad hakkındaki kararı.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rule {
-    /// Ad süzülür.
+    /// Ad engellenir.
     Block,
-    /// Ad, başka kurallar süzse bile geçer.
+    /// Ad, başka kurallar engellese bile geçer.
     Allow,
 }
 
 /// Adların 64 bitlik özetlerini tutan kural kümesi; adın kendisi saklanmaz.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RuleSet {
-    /// Süzülen adların sıralı özetleri.
+    /// Engellenen adların sıralı özetleri.
     pub blocked: Vec<u64>,
     /// Geçmesine izin verilen adların sıralı özetleri.
     pub allowed: Vec<u64>,
@@ -74,7 +74,7 @@ impl RuleSet {
         }
     }
 
-    /// Süzülen ad sayısı.
+    /// Engellenen ad sayısı.
     pub fn len(&self) -> usize {
         self.blocked.len()
     }
@@ -206,7 +206,7 @@ mod tests {
         assert_eq!(rules.len(), 6);
     }
 
-    /// Anlaşılmayan kural hiçbir adı yanlışlıkla süzmemeli.
+    /// Anlaşılmayan kural hiçbir adı yanlışlıkla engellememeli.
     #[test]
     fn skips_unknown_rules() {
         let page = "<html>\n<a href=\"https://example.com\">\n";

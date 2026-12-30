@@ -72,7 +72,7 @@ pub enum Fetched {
     },
 }
 
-/// Reklam listelerini getiren bileşen.
+/// Engelleme listelerini getiren bileşen.
 #[async_trait]
 pub trait ListSource: Send + Sync {
     /// Listeyi indirir; `etag` ile verilen sürüm hâlâ güncelse indirmez.

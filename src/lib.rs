@@ -5,6 +5,8 @@ pub mod app;
 #[cfg(not(target_os = "android"))]
 pub mod cli;
 #[cfg(not(target_os = "android"))]
+pub mod clock;
+#[cfg(not(target_os = "android"))]
 pub mod conflict;
 #[cfg(not(target_os = "android"))]
 pub mod control;
