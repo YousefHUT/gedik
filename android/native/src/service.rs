@@ -1,10 +1,12 @@
 //! Çekirdeği tek bir iş parçacığında çalıştıran servis.
 
 use gedik::domain::HostName;
+use gedik::filter::{ago, now};
 use gedik::mobile::{Mobile, MobileConfig, TunDevice};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::os::fd::OwnedFd;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -13,6 +15,9 @@ use tokio::sync::Notify;
 
 /// Site denemesinin en uzun süresi.
 const TEST_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Listelerin indirilmesi için en uzun süre.
+const UPDATE_TIMEOUT: Duration = Duration::from_secs(130);
 
 /// Çalışan servis; uygulamada aynı anda en çok bir tane olur.
 static RUNNING: Mutex<Option<Service>> = Mutex::new(None);
@@ -30,9 +35,9 @@ struct Service {
 }
 
 /// Önceki servisi durdurur ve yenisini başlatır.
-pub fn start(tunnel: OwnedFd, dns: &str) -> io::Result<()> {
+pub fn start(tunnel: OwnedFd, dns: &str, settings: PathBuf, cache: PathBuf) -> io::Result<()> {
     stop();
-    let mobile = Mobile::new(MobileConfig::default());
+    let mobile = Mobile::new(MobileConfig::new(settings, cache));
     let stop = Arc::new(Notify::new());
     let upstreams = parse_servers(dns);
     let (sender, started) = mpsc::channel();
@@ -75,6 +80,49 @@ pub fn enter_network(dns: &str) {
         let (mobile, upstreams) = (service.mobile.clone(), parse_servers(dns));
         service.runtime.spawn(async move { mobile.enter_network(upstreams).await });
     }
+}
+
+/// Değişen ayarları çalışan çekirdeğe okutur; servis kapalıysa bir şey yapmaz.
+pub fn reload() {
+    if let Some(service) = &*running() {
+        let mobile = service.mobile.clone();
+        service.runtime.spawn(async move { mobile.reload().await });
+    }
+}
+
+/// Reklam süzgecinin durumunu anlatan metin; servis kapalıysa boştur.
+pub fn filter_status() -> String {
+    running().as_ref().map(|service| service.mobile.filter().report().text()).unwrap_or_default()
+}
+
+/// Reklam listelerini günceller ve sonucu anlatan metni döner; uzun sürebilir.
+pub fn update_lists() -> String {
+    let (sender, finished) = mpsc::channel();
+    {
+        let running = running();
+        let Some(service) = &*running else {
+            return "Önce Gedik'i aç".to_owned();
+        };
+        let mobile = service.mobile.clone();
+        service.runtime.spawn(async move {
+            // Sorun varsa süzgecin durumunda yer alır.
+            let _ = mobile.filter().update().await;
+            let _ = sender.send(mobile.filter().report().text());
+        });
+    }
+    finished.recv_timeout(UPDATE_TIMEOUT).unwrap_or_else(|_| "Güncelleme bitmedi".to_owned())
+}
+
+/// Kayıttaki sorular: satır başına sekmeyle ayrılmış ad, süzüldüyse `1`, karar ve geçen süre.
+pub fn queries() -> String {
+    let entries = running().as_ref().map(|service| service.mobile.filter().queries());
+    let now = now();
+    let line = |entry: gedik::filter::QueryEntry| {
+        let is_blocked = u8::from(entry.verdict.is_blocked());
+        let (verdict, time) = (entry.verdict.text(), ago(now, entry.time));
+        format!("{}\t{is_blocked}\t{verdict}\t{time}\n", entry.name)
+    };
+    entries.into_iter().flatten().map(line).collect()
 }
 
 /// Gedik üzerinden açılan alan adı sayısı; şifreli DNS'e ulaşılamıyorsa veya servis kapalıysa -1.

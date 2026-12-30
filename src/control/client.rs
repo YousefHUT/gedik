@@ -8,8 +8,8 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::timeout;
 
-/// Bağlantı denemeleri dâhil en uzun bekleme.
-const REPLY_TIMEOUT: Duration = Duration::from_secs(45);
+/// Bağlantı denemeleri ve liste indirme dâhil en uzun bekleme.
+const REPLY_TIMEOUT: Duration = Duration::from_secs(150);
 
 /// İsteği gönderir; servis kapalıysa `None` döner.
 pub async fn request(endpoint: &Path, request: Request) -> io::Result<Option<Reply>> {

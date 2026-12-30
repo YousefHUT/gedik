@@ -45,12 +45,7 @@ impl SiteStore for FileSiteStore {
     /// Dosyayı yerinde yazar; dosyanın sahibi ve izinleri korunur.
     fn save(&self, sites: &SiteList) -> io::Result<()> {
         let text: String = sites.iter().map(|host| format!("{host}\n")).collect();
-        std::fs::write(&self.path, text).map_err(|error| match error.kind() {
-            io::ErrorKind::NotFound => {
-                io::Error::other("Gedik kurulu değil; önce `gedik install` çalıştır")
-            }
-            _ => error,
-        })
+        super::settings::write(&self.path, &text)
     }
 }
 

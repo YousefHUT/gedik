@@ -10,8 +10,10 @@ use gedik::control::{Request, request};
 use gedik::daemon::{self, DaemonConfig};
 use gedik::dns::message::{TYPE_A, TYPE_AAAA};
 use gedik::domain::{ServiceState, SiteTest, StatusReport};
+use gedik::filter::{FilterReport, Verdict};
 use gedik::platform::{NftRedirector, read_network};
 use gedik::relay::{ProbeTarget, probe_all};
+use gedik::store::{Settings, SettingsFolder, SiteGroup};
 use gedik::{net, strategy};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -97,17 +99,20 @@ async fn scenario(roots: RootCertStore) {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("resolv.conf"), "nameserver 192.0.2.1\n").unwrap();
     let socket = dir.path().join("control.sock");
-    let exclusions_path = dir.path().join("exclusions.txt");
+    let folder = SettingsFolder::new(dir.path().join("settings"));
+    std::fs::create_dir(dir.path().join("settings")).unwrap();
+    let exclusions_path = folder.sites_path(SiteGroup::Excluded);
     let resolv_conf = dir.path().join("resolv.conf");
     let mut config = DaemonConfig::new(
-        exclusions_path.clone(),
+        dir.path().join("settings"),
+        dir.path().join("cache"),
         socket.clone(),
         Arc::new(NftRedirector::new("nft".into())),
         Box::new(move || read_network(std::slice::from_ref(&resolv_conf))),
     );
     // İlk üç sunucuya hiç ulaşılamaz; Gedik beklemeden çalışana geçebilmeli.
-    config.doh_servers =
-        SILENT_DNS.iter().chain([&SECURE_DNS]).map(|text| text.parse().unwrap()).collect();
+    let servers = SILENT_DNS.iter().chain([&SECURE_DNS]);
+    config.doh_servers = Some(servers.map(|text| text.parse().unwrap()).collect());
     config.roots = roots;
     let (stop, stopped) = oneshot::channel::<()>();
     let service = tokio::spawn(daemon::run(config, async move {
@@ -156,6 +161,12 @@ async fn scenario(roots: RootCertStore) {
     assert_eq!(ask("picked.com", TYPE_A).await, wrong);
     assert!(open("picked.com", SITE_V4, &connector).await.is_err());
 
+    println!("-- açık: reklam süzgeci");
+    check_filter(&socket, &folder).await;
+
+    println!("-- açık: DNS seçimi");
+    check_dns_choice(&socket, &folder).await;
+
     println!("-- yeniden kapalı");
     assert!(table_exists());
     stop.send(()).unwrap();
@@ -164,6 +175,61 @@ async fn scenario(roots: RootCertStore) {
     assert_eq!(ask("plain.com", TYPE_A).await, wrong);
     assert_eq!(open("plain.com", SITE_V4, &connector).await.unwrap(), PAGE);
     assert_eq!(request(&socket, Request::Status).await.unwrap(), None);
+}
+
+/// Süzgecin son durumunu ister.
+async fn filter_report(socket: &Path, wanted: Request) -> FilterReport {
+    request(socket, wanted).await.unwrap().unwrap().filter.unwrap()
+}
+
+/// Liste kendiliğinden inmeli, adlar süzülmeli ve kaydedilmeli; elle değişen dosya fark edilmeli.
+async fn check_filter(socket: &Path, folder: &SettingsFolder) {
+    let empty: Vec<IpAddr> = vec!["0.0.0.0".parse().unwrap()];
+    let right: Vec<IpAddr> = vec![SITE_V4.parse().unwrap()];
+    assert_eq!(ask("ads.com", TYPE_A).await, right, "süzgeç başta kapalı olmalı");
+    folder.save_lists_text("https://lists.com/moved").unwrap();
+    folder.save_sites_text(SiteGroup::Allowed, "ok.ads.com").unwrap();
+    let on = Settings { filter: true, record_queries: true, ..Settings::default() };
+    folder.save(&on).unwrap();
+    refresh(socket).await;
+    let start = Instant::now();
+    while filter_report(socket, Request::Filter).await.rules == 0 {
+        assert!(start.elapsed() < Duration::from_secs(10), "liste inmedi");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(ask("www.ads.com", TYPE_A).await, empty);
+    assert_eq!(ask_tcp("tracker.com").await, empty);
+    assert_eq!(ask("ok.ads.com", TYPE_A).await, right);
+    let report = filter_report(socket, Request::UpdateLists).await;
+    assert_eq!((report.rules, report.blocked, report.problem), (2, 2, None));
+    let queries = request(socket, Request::Queries).await.unwrap().unwrap().queries;
+    let verdict = |name: &str| queries.iter().find(|entry| entry.name == name).unwrap().verdict;
+    assert_eq!(verdict("www.ads.com"), Verdict::BlockedByList);
+    assert_eq!(verdict("ok.ads.com"), Verdict::Allowed);
+
+    std::fs::write(folder.sites_path(SiteGroup::Blocked), "plain.com\n").unwrap();
+    let start = Instant::now();
+    while ask("plain.com", TYPE_A).await != empty {
+        assert!(start.elapsed() < Duration::from_secs(8), "elle düzenlenen dosya okunmadı");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    folder.save(&Settings::default()).unwrap();
+    refresh(socket).await;
+    assert_eq!(ask("ads.com", TYPE_A).await, right);
+    assert_eq!(ask("plain.com", TYPE_A).await, right);
+}
+
+/// Adıyla yazılan sunucu kullanılmalı; ulaşılamayan sunucu yerine sessizce başkasına geçilmemeli.
+async fn check_dns_choice(socket: &Path, folder: &SettingsFolder) {
+    for (server, state) in [
+        ("https://dns.com/dns-query", ServiceState::Working),
+        ("https://203.0.113.50/dns-query", ServiceState::Offline),
+        ("auto", ServiceState::Working),
+    ] {
+        let settings = Settings { dns: server.parse().unwrap(), ..Settings::default() };
+        folder.save(&settings).unwrap();
+        assert_eq!(refresh(socket).await.state, state, "{server}");
+    }
 }
 
 /// Hiçbir yöntem bağlantıyı bozmamalı; adı bölen her yöntem paket düşüren kuraldan geçmeli.

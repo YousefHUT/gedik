@@ -2,6 +2,7 @@
 
 use super::service::GROUP;
 use super::{paths, pf};
+use crate::store::SettingsFolder;
 use clap::Args;
 use nix::unistd::{Group, Uid, User};
 use std::io;
@@ -111,9 +112,12 @@ fn create_group() -> io::Result<()> {
 fn prepare_settings(owner: &User) -> io::Result<()> {
     std::fs::create_dir_all(paths::SETTINGS_DIR)?;
     std::fs::set_permissions(paths::SETTINGS_DIR, std::fs::Permissions::from_mode(0o755))?;
-    for path in [paths::exclusions(), paths::autostart(), paths::SWITCH.into()] {
+    let switches = [(paths::autostart(), ""), (paths::SWITCH.into(), "")];
+    for (path, content) in
+        SettingsFolder::new(paths::settings()).files().into_iter().chain(switches)
+    {
         if !path.exists() {
-            std::fs::write(&path, "")?;
+            std::fs::write(&path, content)?;
         }
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))?;
         chown(&path, Some(owner.uid.as_raw()), Some(owner.gid.as_raw()))?;

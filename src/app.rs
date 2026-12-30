@@ -2,9 +2,10 @@
 
 use crate::conflict;
 use crate::control::{self, Reply, Request, ServiceController};
-use crate::domain::{HostName, SiteList, SiteTest, StatusReport};
+use crate::domain::{DnsChoice, HostName, ProviderOrder, SiteList, SiteTest, StatusReport};
+use crate::filter::{FilterReport, QueryEntry};
 use crate::platform::{self, paths};
-use crate::store::{FileFlag, FileSiteStore, SiteStore};
+use crate::store::{FileFlag, ListAddress, Settings, SettingsFolder, SiteGroup};
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,8 +13,8 @@ use std::sync::Arc;
 /// Gedik'i kullanan arayüzlerin tek giriş noktası.
 #[derive(Clone)]
 pub struct App {
-    /// Dokunulmayan sitelerin kaydı.
-    exclusions: Arc<dyn SiteStore>,
+    /// Ayar dosyaları.
+    folder: SettingsFolder,
     /// Arka plan servisi.
     service: Arc<dyn ServiceController>,
     /// Oturumla birlikte açılma ayarı.
@@ -28,7 +29,7 @@ impl App {
     /// Kurulu sistemi kullanan uygulamayı kurar.
     pub fn installed() -> Self {
         Self {
-            exclusions: Arc::new(FileSiteStore::new(paths::exclusions())),
+            folder: SettingsFolder::new(paths::settings()),
             service: platform::service(),
             autostart: Arc::new(FileFlag::new(paths::autostart())),
             endpoint: paths::endpoint(),
@@ -72,21 +73,89 @@ impl App {
         Ok(reply.and_then(|reply| reply.test))
     }
 
-    /// Dokunulmayan siteleri okur.
-    pub fn exclusions(&self) -> io::Result<SiteList> {
-        self.exclusions.load()
+    /// Ayar dosyalarının klasörü.
+    pub fn folder(&self) -> &SettingsFolder {
+        &self.folder
     }
 
-    /// Siteye dokunulmamasını sağlar; site zaten listedeyse `false` döner.
-    pub async fn exclude(&self, text: &str) -> io::Result<bool> {
-        let host = HostName::parse_site(text).map_err(io::Error::other)?;
-        self.edit_exclusions(|sites| sites.add(host)).await
+    /// Ayarları okur.
+    pub fn settings(&self) -> io::Result<Settings> {
+        self.folder.load()
     }
 
-    /// Siteyi dokunulmayanlardan çıkarır; site listede yoksa `false` döner.
-    pub async fn include(&self, text: &str) -> io::Result<bool> {
+    /// Ayarları değiştirir, kaydeder ve servise yeniden okutur; servis kapalıysa `None` döner.
+    pub async fn change_settings(
+        &self,
+        change: impl FnOnce(&mut Settings),
+    ) -> io::Result<Option<Reply>> {
+        let mut settings = self.folder.load()?;
+        change(&mut settings);
+        self.folder.save(&settings)?;
+        self.refresh().await
+    }
+
+    /// Soruların gideceği DNS sunucusunu seçer; servis kapalıysa `None` döner.
+    pub async fn choose_dns(&self, choice: DnsChoice) -> io::Result<Option<Reply>> {
+        self.change_settings(|settings| settings.dns = choice).await
+    }
+
+    /// Otomatik seçimdeki sırayı değiştirir; servis kapalıysa `None` döner.
+    pub async fn order_dns(
+        &self,
+        edit: impl FnOnce(&mut ProviderOrder) -> Result<(), String>,
+    ) -> io::Result<Option<Reply>> {
+        let mut order = self.folder.load()?.automatic;
+        edit(&mut order).map_err(io::Error::other)?;
+        self.change_settings(|settings| settings.automatic = order).await
+    }
+
+    /// Verilen amaçtaki siteleri okur.
+    pub fn sites(&self, group: SiteGroup) -> io::Result<SiteList> {
+        self.folder.sites(group)
+    }
+
+    /// Siteyi listeye ekler; site zaten listedeyse `false` döner.
+    pub async fn add_site(&self, group: SiteGroup, text: &str) -> io::Result<bool> {
         let host = HostName::parse_site(text).map_err(io::Error::other)?;
-        self.edit_exclusions(|sites| sites.remove(&host)).await
+        let changed = self.folder.add_site(group, &host)?;
+        self.refresh_if(changed).await
+    }
+
+    /// Siteyi listeden çıkarır; site listede yoksa `false` döner.
+    pub async fn remove_site(&self, group: SiteGroup, text: &str) -> io::Result<bool> {
+        let host = HostName::parse_site(text).map_err(io::Error::other)?;
+        let changed = self.folder.remove_site(group, &host)?;
+        self.refresh_if(changed).await
+    }
+
+    /// Reklam listesi adresi ekler; adres zaten varsa `false` döner.
+    pub async fn add_list(&self, text: &str) -> io::Result<bool> {
+        let changed = self.folder.add_list(&text.parse::<ListAddress>()?)?;
+        self.refresh_if(changed).await
+    }
+
+    /// Reklam listesi adresini siler; adres yoksa `false` döner.
+    pub async fn remove_list(&self, text: &str) -> io::Result<bool> {
+        let changed = self.folder.remove_list(&text.parse::<ListAddress>()?)?;
+        self.refresh_if(changed).await
+    }
+
+    /// Reklam süzgecinin durumunu verir; servis kapalıysa `None` döner.
+    pub async fn filter_report(&self) -> io::Result<Option<FilterReport>> {
+        let reply = control::request(&self.endpoint, Request::Filter).await?;
+        Ok(reply.and_then(|reply| reply.filter))
+    }
+
+    /// Reklam listelerini hemen günceller; servis kapalıysa `None` döner.
+    pub async fn update_lists(&self) -> io::Result<Option<FilterReport>> {
+        let reply = control::request(&self.endpoint, Request::UpdateLists).await?;
+        Ok(reply.and_then(|reply| reply.filter))
+    }
+
+    /// Kayıttaki soruları yeniden eskiye verir; servis kapalıysa `None` döner.
+    pub async fn queries(&self) -> io::Result<Option<Vec<QueryEntry>>> {
+        let reply = control::request(&self.endpoint, Request::Queries).await?;
+        Ok(reply.map(|reply| reply.queries))
     }
 
     /// Oturumla birlikte açılma ayarını okur.
@@ -99,12 +168,9 @@ impl App {
         self.autostart.set(on)
     }
 
-    /// Listeyi değiştirir; değişiklik varsa kaydeder ve servise yeniden okutur.
-    async fn edit_exclusions(&self, edit: impl FnOnce(&mut SiteList) -> bool) -> io::Result<bool> {
-        let mut sites = self.exclusions.load()?;
-        let changed = edit(&mut sites);
+    /// Dosya değiştiyse servise yeniden okutur; verilen değeri geri döner.
+    async fn refresh_if(&self, changed: bool) -> io::Result<bool> {
         if changed {
-            self.exclusions.save(&sites)?;
             self.refresh().await?;
         }
         Ok(changed)
@@ -116,23 +182,30 @@ impl App {
 mod tests {
     use super::*;
 
-    /// Dokunulmayan siteler servis kapalıyken de yönetilebilmeli.
+    /// Ayarlar servis kapalıyken de yönetilebilmeli.
     #[tokio::test]
-    async fn manages_exclusions_while_off() {
+    async fn manages_settings_while_off() {
         let dir = tempfile::tempdir().unwrap();
         let app = App {
-            exclusions: Arc::new(FileSiteStore::new(dir.path().join("exclusions.txt"))),
+            folder: SettingsFolder::new(dir.path().into()),
             service: platform::service(),
             autostart: Arc::new(FileFlag::new(dir.path().join("autostart"))),
             endpoint: dir.path().join("control.sock"),
             running_programs: || vec!["nfqws".to_owned()],
         };
-        assert!(app.exclude("https://www.example.com/x").await.unwrap());
-        assert!(!app.exclude("example.com").await.unwrap());
-        assert!(app.exclude("com.tr").await.is_err());
-        assert_eq!(app.exclusions().unwrap().iter().count(), 1);
-        assert!(app.include("example.com").await.unwrap());
-        assert!(app.exclusions().unwrap().is_empty());
+        let group = SiteGroup::Excluded;
+        assert!(app.add_site(group, "https://www.example.com/x").await.unwrap());
+        assert!(!app.add_site(group, "example.com").await.unwrap());
+        assert!(app.add_site(group, "com.tr").await.is_err());
+        assert_eq!(app.sites(group).unwrap().iter().count(), 1);
+        assert!(app.sites(SiteGroup::Blocked).unwrap().is_empty());
+        assert!(app.remove_site(group, "example.com").await.unwrap());
+        assert!(app.sites(group).unwrap().is_empty());
+        assert!(app.add_list("https://example.com/list.txt").await.unwrap());
+        assert!(app.choose_dns("quad9".parse().unwrap()).await.unwrap().is_none());
+        assert!(app.order_dns(|_| Err("olmaz".to_owned())).await.is_err());
+        assert_eq!(app.settings().unwrap().dns.label(), "Quad9");
+        assert_eq!(app.filter_report().await.unwrap(), None);
         assert!(app.turn_on().await.unwrap_err().to_string().starts_with("zapret"));
         assert_eq!(app.status().await.unwrap(), None);
         assert_eq!(app.test_site("example.com").await.unwrap(), None);

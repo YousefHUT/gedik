@@ -4,17 +4,19 @@ use super::config::DaemonConfig;
 use super::config::NetworkReader;
 use super::network::Network;
 use crate::control::Reply;
-use crate::dns::{Forwarder, SecureLookup};
-use crate::domain::{ServiceState, SiteList, SiteTest, StatusReport};
+use crate::dns::{Forwarder, Responder, SecureLookup};
+use crate::domain::{ProviderOrder, ServiceState, SiteList, SiteTest, StatusReport};
+use crate::filter::{Filter, HttpsListSource};
 use crate::firewall::{Redirects, TrafficRedirector};
 use crate::net;
 use crate::relay::{ProbeTarget, Relay, RelayContext, StrategyMemory, probe_all};
 use crate::resolver::DohResolver;
-use crate::store::{FileSiteStore, SiteStore};
+use crate::store::{Fingerprint, SettingsFolder, SiteGroup};
 use crate::strategy::{self, DIRECT};
 use std::io;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, RwLock};
+use tokio::task::JoinSet;
 use tokio_rustls::TlsConnector;
 
 /// Sitelerin güvenli bağlantı kapısı.
@@ -30,8 +32,16 @@ pub struct Engine {
     redirector: Arc<dyn TrafficRedirector>,
     /// Şifreli DNS.
     lookup: Arc<SecureLookup>,
-    /// Dokunulmayan sitelerin kaydı.
-    exclusion_store: Box<dyn SiteStore>,
+    /// Şifreli DNS'in sunucuları.
+    resolver: Arc<DohResolver>,
+    /// Otomatik seçimde ayarların yerine kullanılan sunucular.
+    fixed_servers: Option<Vec<SocketAddr>>,
+    /// Reklam süzgeci.
+    filter: Arc<Filter>,
+    /// Ayar dosyaları.
+    folder: SettingsFolder,
+    /// Ayar dosyalarının son okunduğu hâli.
+    seen: Fingerprint,
     /// Deneme bağlantılarının TLS ayarı.
     connector: TlsConnector,
     /// Şifreli DNS'in son bilinen hâli.
@@ -44,6 +54,8 @@ pub struct Engine {
     network: Option<Network>,
     /// Ağ bilgisinin kaynağı.
     read_network: NetworkReader,
+    /// Süzgecin güncelleme görevi.
+    _tasks: JoinSet<()>,
 }
 
 impl Engine {
@@ -51,21 +63,29 @@ impl Engine {
     ///
     /// Hazır olunca çağrılacak işlevi de geri verir.
     pub async fn start(config: DaemonConfig) -> io::Result<(Self, Box<dyn Fn() + Send + Sync>)> {
-        let exclusion_store = Box::new(FileSiteStore::new(config.exclusions_path));
-        let exclusions = Arc::new(RwLock::new(exclusion_store.load()?));
+        let folder = SettingsFolder::new(config.settings);
+        let exclusions = Arc::new(RwLock::new(SiteList::default()));
         let memory = Arc::new(StrategyMemory::default());
         let redirector = config.redirector;
-        let resolver = Arc::new(DohResolver::new(config.doh_servers, config.roots.clone()));
-        let lookup = Arc::new(SecureLookup::new(exclusions.clone(), resolver));
-        let relay = Relay::start(RelayContext {
+        let servers =
+            config.doh_servers.clone().unwrap_or_else(|| ProviderOrder::default().addresses());
+        let resolver = Arc::new(DohResolver::new(servers, config.roots.clone()));
+        let lookup = Arc::new(SecureLookup::new(exclusions.clone(), resolver.clone()));
+        let context = Arc::new(RelayContext {
             exclusions: exclusions.clone(),
             strategies: strategy::all(),
             memory: memory.clone(),
             lookup: lookup.clone(),
             redirector: redirector.clone(),
-        })
-        .await?;
-        let engine = Self {
+        });
+        let source = Arc::new(HttpsListSource::new(context.clone(), config.roots.clone()));
+        let filter =
+            Arc::new(Filter::new(folder.clone(), config.cache, source, exclusions.clone()));
+        let relay = Relay::start(context).await?;
+        let mut tasks = JoinSet::new();
+        let updated = filter.clone();
+        tasks.spawn(async move { updated.keep_updated().await });
+        let mut engine = Self {
             connector: TlsConnector::from(Arc::new(net::tls_config(config.roots))),
             state: Arc::new(Mutex::new(ServiceState::Checking)),
             forwarders: Vec::new(),
@@ -75,9 +95,15 @@ impl Engine {
             memory,
             redirector,
             lookup,
-            exclusion_store,
+            resolver,
+            fixed_servers: config.doh_servers,
+            filter,
+            folder,
+            seen: Fingerprint::new(),
             relay,
+            _tasks: tasks,
         };
+        engine.reload_settings();
         Ok((engine, config.on_ready))
     }
 
@@ -101,9 +127,10 @@ impl Engine {
         if self.network.as_ref() == Some(&network) {
             return Ok(false);
         }
+        let responder = Responder::new(self.filter.clone(), self.lookup.clone());
         let mut forwarders = Vec::new();
         for upstream in &network.upstreams {
-            forwarders.push(Forwarder::start(*upstream, self.lookup.clone()).await?);
+            forwarders.push(Forwarder::start(*upstream, responder.clone()).await?);
         }
         let (relay_v4, relay_v6) = self.relay.ports();
         let dns = forwarders.iter().map(Forwarder::route).collect();
@@ -111,17 +138,40 @@ impl Engine {
         self.forwarders = forwarders;
         self.memory.clear();
         self.lookup.reset().await;
+        self.filter.retry();
         self.network = Some(network);
         self.set_state(ServiceState::Checking);
         Ok(true)
     }
 
-    /// Dokunulmayan siteleri diskten yeniden okur; okunamazsa eski liste kalır.
-    pub fn reload_exclusions(&self) {
-        match self.exclusion_store.load() {
+    /// Reklam süzgeci.
+    pub fn filter(&self) -> Arc<Filter> {
+        self.filter.clone()
+    }
+
+    /// Ayar dosyaları değiştiyse yeniden okur; değiştiyse `true` döner.
+    ///
+    /// Okunamayan dosya varsa ona bağlı eski ayarlar kalır.
+    pub fn reload_settings(&mut self) -> bool {
+        let current = self.folder.fingerprint();
+        if self.seen == current {
+            return false;
+        }
+        self.seen = current;
+        match self.folder.sites(SiteGroup::Excluded) {
             Ok(sites) => *self.exclusions.write().expect("kilit bozulmaz") = sites,
             Err(error) => eprintln!("dokunulmayan siteler okunamadı: {error}"),
         }
+        let applied = self.folder.load().and_then(|settings| {
+            let automatic =
+                self.fixed_servers.clone().unwrap_or_else(|| settings.automatic.addresses());
+            self.resolver.choose(&settings.dns, &automatic);
+            self.filter.apply(&settings)
+        });
+        if let Err(error) = applied {
+            eprintln!("ayarlar okunamadı: {error}");
+        }
+        true
     }
 
     /// Şifreli DNS'i dener ve yeni durumu yayımlar.
@@ -157,7 +207,7 @@ impl Engine {
             ServiceState::Offline => self.lookup.diagnose().await,
             ServiceState::Checking | ServiceState::Working => Vec::new(),
         };
-        Reply { status, servers, test }
+        Reply { servers, test, ..Reply::new(status) }
     }
 
     /// Durumu değiştirir ve aynı hâli geri verir.

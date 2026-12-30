@@ -58,7 +58,8 @@ pub fn spawn_worker(owner: u32) -> io::Result<Child> {
 /// Servisi kapanma sinyaline kadar çalıştırır.
 fn serve(owner: u32) -> io::Result<()> {
     let mut config = DaemonConfig::new(
-        paths::exclusions(),
+        paths::settings(),
+        paths::cache(),
         paths::endpoint(),
         Arc::new(PfRedirector::default()),
         Box::new(read_network),

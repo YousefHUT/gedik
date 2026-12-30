@@ -7,7 +7,7 @@
 
 use gedik::dns::message::{self, TYPE_A, TYPE_AAAA};
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::net::IpAddr;
 use std::process::Command;
 use std::sync::Arc;
@@ -34,6 +34,10 @@ pub const SLOW_V4: &str = "203.0.113.20";
 pub const CUT_V4: &str = "203.0.113.30";
 /// İlk paketi ikinci kez isteyen sitenin adresi.
 pub const RETRY_V4: &str = "203.0.113.40";
+/// Reklam listesi sunan sitenin adresi; adını bütün taşıyan ilk paket ona ulaşmaz.
+pub const LISTS_V4: &str = "203.0.113.60";
+/// Sitenin sunduğu reklam listesi.
+pub const LIST: &str = "! liste\n||ads.com^\n||tracker.com^\n";
 /// Hiç açılmayan IPv6 adresi.
 pub const BROKEN_V6: &str = "2001:db8:2::dead";
 /// Geç cevap veren sitenin gecikmesi.
@@ -62,7 +66,7 @@ in_world() { ip netns exec world "$@"; }
 in_world ip link set lo up
 in_world ip addr add 192.0.2.1/24 dev world0
 in_world ip addr add 2001:db8:1::1/64 dev world0 nodad
-for a in 203.0.113.50 203.0.113.51 203.0.113.52 203.0.113.10 203.0.113.20 203.0.113.30 203.0.113.40 203.0.113.53 203.0.113.99; do in_world ip addr add $a/32 dev lo; done
+for a in 203.0.113.50 203.0.113.51 203.0.113.52 203.0.113.10 203.0.113.20 203.0.113.30 203.0.113.40 203.0.113.60 203.0.113.53 203.0.113.99; do in_world ip addr add $a/32 dev lo; done
 in_world ip addr add 2001:db8:2::10/128 dev lo nodad
 in_world ip link set world0 up
 ip route add default via 192.0.2.1
@@ -71,6 +75,7 @@ drop="-p tcp --dport 443 -m string --string picked.com --algo bm -j DROP"
 in_world iptables -A INPUT -d 203.0.113.10 $drop
 in_world ip6tables -A INPUT -d 2001:db8:2::10 $drop
 in_world iptables -A INPUT -d 203.0.113.40 -p tcp --dport 443 -m string --string retry.com --algo bm -j DROP
+in_world iptables -A INPUT -d 203.0.113.60 -p tcp --dport 443 -m string --string lists.com --algo bm -j DROP
 in_world iptables -A INPUT -d 203.0.113.50 -j DROP
 in_world iptables -A INPUT -d 203.0.113.51 -j DROP
 in_world iptables -A INPUT -d 203.0.113.52 -j DROP
@@ -105,11 +110,12 @@ pub fn start_world() -> RootCertStore {
     let (ready_sender, ready) = std::sync::mpsc::channel();
     let (sites, retrying) = (certificates.sites.clone(), certificates.retrying.clone());
     let secure_dns = certificates.secure_dns.clone();
+    let lists = certificates.lists.clone();
     std::thread::spawn(move || {
         let world = std::fs::File::open("/run/netns/world").unwrap();
         nix::sched::setns(world, nix::sched::CloneFlags::CLONE_NEWNET).unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        runtime.block_on(serve_world(sites, retrying, secure_dns, ready_sender));
+        runtime.block_on(serve_world(sites, retrying, lists, secure_dns, ready_sender));
     });
     ready.recv().unwrap();
     certificates.roots
@@ -123,6 +129,8 @@ pub struct Certificates {
     pub sites: Arc<ServerConfig>,
     /// Yalnızca istemcinin baştan önermediği anahtar türünü kabul eden sitenin sunucu ayarı.
     pub retrying: Arc<ServerConfig>,
+    /// Liste sunan sitenin sunucu ayarı.
+    pub lists: Arc<ServerConfig>,
     /// Şifreli DNS'in sunucu ayarı.
     pub secure_dns: Arc<ServerConfig>,
 }
@@ -162,7 +170,13 @@ impl Certificates {
                     ..aws_lc_rs::default_provider()
                 },
             ),
-            secure_dns: server(&["203.0.113.53"], aws_lc_rs::default_provider()),
+            lists: {
+                let mut config =
+                    Arc::unwrap_or_clone(server(&["lists.com"], aws_lc_rs::default_provider()));
+                config.alpn_protocols = vec![b"http/1.1".to_vec()];
+                Arc::new(config)
+            },
+            secure_dns: server(&["203.0.113.53", "dns.com"], aws_lc_rs::default_provider()),
             roots,
         }
     }
@@ -172,6 +186,7 @@ impl Certificates {
 pub async fn serve_world(
     sites: Arc<ServerConfig>,
     retrying: Arc<ServerConfig>,
+    lists: Arc<ServerConfig>,
     secure_dns: Arc<ServerConfig>,
     ready: std::sync::mpsc::Sender<()>,
 ) {
@@ -184,6 +199,7 @@ pub async fn serve_world(
     serve_pages(RETRY_V4, retrying, Duration::ZERO);
     serve_pages(SLOW_V4, sites, SLOWNESS);
     serve_pages(WRONG_V4, secure_dns.clone(), Duration::ZERO);
+    serve_list(lists);
     ready.send(()).unwrap();
     tokio::join!(serve_plain_udp(udp), serve_plain_tcp(tcp), serve_doh(doh, secure_dns));
 }
@@ -205,6 +221,40 @@ pub fn serve_pages(address: &str, config: Arc<ServerConfig>, delay: Duration) {
                     session.send_close_notify();
                     let _ = session.complete_io(&mut client);
                 }
+            });
+        }
+    });
+}
+
+/// Reklam listesini HTTP/1.1 ile sunar; `/moved` adresi listeye yönlendirir, sürümü bilene yeniden göndermez.
+pub fn serve_list(config: Arc<ServerConfig>) {
+    let listener = std::net::TcpListener::bind((LISTS_V4, 443)).unwrap();
+    std::thread::spawn(move || {
+        for client in listener.incoming() {
+            let (mut client, config) = (client.unwrap(), config.clone());
+            std::thread::spawn(move || {
+                let mut session = ServerConnection::new(config).unwrap();
+                let mut stream = Stream::new(&mut session, &mut client);
+                let (mut request, mut byte) = (Vec::new(), [0]);
+                while !request.ends_with(b"\r\n\r\n") {
+                    if !matches!(stream.read(&mut byte), Ok(1)) {
+                        return;
+                    }
+                    request.push(byte[0]);
+                }
+                let request = String::from_utf8(request).unwrap().to_lowercase();
+                let reply = if request.starts_with("get /moved ") {
+                    "HTTP/1.1 302 Found\r\nLocation: /list.txt\r\nContent-Length: 0\r\n\r\n"
+                        .to_owned()
+                } else if request.contains("if-none-match: \"1\"") {
+                    "HTTP/1.1 304 Not Modified\r\n\r\n".to_owned()
+                } else {
+                    let len = LIST.len();
+                    format!("HTTP/1.1 200 OK\r\nETag: \"1\"\r\nContent-Length: {len}\r\n\r\n{LIST}")
+                };
+                let _ = stream.write_all(reply.as_bytes());
+                session.send_close_notify();
+                let _ = session.complete_io(&mut client);
             });
         }
     });
@@ -270,6 +320,8 @@ pub fn right_answer(query: &[u8]) -> Vec<u8> {
         ("slow.com", TYPE_A) => Some(SLOW_V4),
         ("cut.com", TYPE_A) => Some(CUT_V4),
         ("retry.com", TYPE_A) => Some(RETRY_V4),
+        ("lists.com", TYPE_A) => Some(LISTS_V4),
+        ("dns.com", TYPE_A) => Some("203.0.113.53"),
         ("half.com", TYPE_AAAA) => Some(BROKEN_V6),
         (_, TYPE_A) => Some(SITE_V4),
         ("picked.com" | "www.picked.com", TYPE_AAAA) => Some(SITE_V6),

@@ -12,6 +12,7 @@ pub mod control;
 pub mod daemon;
 pub mod dns;
 pub mod domain;
+pub mod filter;
 pub mod firewall;
 #[cfg(all(unix, feature = "mobile"))]
 pub mod mobile;
@@ -19,7 +20,6 @@ pub mod net;
 pub mod platform;
 pub mod relay;
 pub mod resolver;
-#[cfg(not(target_os = "android"))]
 pub mod store;
 pub mod strategy;
 pub mod tls;

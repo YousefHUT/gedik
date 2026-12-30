@@ -13,9 +13,14 @@ pub const SETTINGS_DIR: &str = "/Library/Application Support/Gedik";
 /// Servisin açık olması istendiğinde var olan dosya; yalnızca kuran kullanıcı değiştirebilir.
 pub const SWITCH: &str = "/Library/Application Support/Gedik/switch";
 
-/// Dokunulmayan sitelerin listesi.
-pub fn exclusions() -> PathBuf {
-    PathBuf::from(SETTINGS_DIR).join("exclusions.txt")
+/// Ayar klasörü.
+pub fn settings() -> PathBuf {
+    SETTINGS_DIR.into()
+}
+
+/// İndirilen listelerin klasörü.
+pub fn cache() -> PathBuf {
+    settings().join("cache")
 }
 
 /// Oturumla birlikte açılma ayarı.

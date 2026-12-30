@@ -2,6 +2,7 @@
 
 use super::{Reply, Request};
 use crate::domain::StatusReport;
+use crate::filter::Filter;
 use crate::platform::channel::{Listener, Stream};
 use std::io;
 use std::path::Path;
@@ -26,11 +27,12 @@ pub struct Job {
 
 /// Sokette dinler; yalnızca `owner` ve kök kullanıcının isteklerini kabul eder.
 ///
-/// Durum soruları `report` ile hemen cevaplanır, diğer istekler `jobs` kuyruğuna girer.
+/// Durum ve süzgeç soruları hemen cevaplanır, diğer istekler `jobs` kuyruğuna girer.
 pub async fn serve(
     path: &Path,
     owner: u32,
     report: impl Fn() -> StatusReport + Send + Sync + 'static,
+    filter: Arc<Filter>,
     jobs: mpsc::Sender<Job>,
 ) -> io::Result<()> {
     let listener = Listener::bind(path, owner)?;
@@ -42,9 +44,10 @@ pub async fn serve(
             continue;
         };
         let (authorizer, report, jobs) = (authorizer.clone(), report.clone(), jobs.clone());
+        let filter = filter.clone();
         tokio::spawn(async move {
             if authorizer.allows(&mut client).await {
-                let _ = answer(client, report.as_ref(), &jobs).await;
+                let _ = answer(client, report.as_ref(), &filter, &jobs).await;
             }
         });
     }
@@ -54,13 +57,21 @@ pub async fn serve(
 async fn answer(
     mut client: Stream,
     report: &(impl Fn() -> StatusReport + Sync),
+    filter: &Filter,
     jobs: &mpsc::Sender<Job>,
 ) -> io::Result<()> {
     let mut bytes = Vec::new();
     let mut limited = (&mut client).take(MAX_REQUEST_LEN);
     timeout(REQUEST_TIMEOUT, limited.read_to_end(&mut bytes)).await??;
     let answer = match serde_json::from_slice(&bytes)? {
-        Request::Status => Reply { status: report(), servers: Vec::new(), test: None },
+        Request::Status => Reply::new(report()),
+        Request::Filter => Reply { filter: Some(filter.report()), ..Reply::new(report()) },
+        Request::Queries => Reply { queries: filter.queries(), ..Reply::new(report()) },
+        Request::UpdateLists => {
+            // Sorun varsa süzgecin durumunda yer alır.
+            let _ = filter.update().await;
+            Reply { filter: Some(filter.report()), ..Reply::new(report()) }
+        }
         request => {
             let (reply, receiver) = oneshot::channel();
             jobs.send(Job { request, reply }).await.map_err(io::Error::other)?;
@@ -76,6 +87,20 @@ mod tests {
     use super::*;
     use crate::control::request;
     use crate::domain::ServiceState;
+    use crate::filter::{Fetched, ListSource};
+    use crate::store::{ListAddress, SettingsFolder};
+    use async_trait::async_trait;
+
+    /// Hiç liste vermeyen kaynak.
+    struct NoLists;
+
+    #[async_trait]
+    impl ListSource for NoLists {
+        /// Her zaman hata döner.
+        async fn fetch(&self, _: &ListAddress, _: Option<&str>) -> io::Result<Fetched> {
+            Err(io::ErrorKind::NotFound.into())
+        }
+    }
 
     /// Örnek durum bildirimi.
     fn report(state: ServiceState) -> StatusReport {
@@ -92,14 +117,17 @@ mod tests {
             assert_eq!(request(&path, Request::Status).await.unwrap(), None);
 
             let (sender, mut receiver) = mpsc::channel::<Job>(1);
+            let folder = SettingsFolder::new(dir.path().into());
+            let cache = dir.path().join("cache");
+            let filter = Arc::new(Filter::new(folder, cache, Arc::new(NoLists), Arc::default()));
             let server_path = path.clone();
             tokio::spawn(async move {
-                serve(&server_path, owner, || report(ServiceState::Checking), sender).await
+                serve(&server_path, owner, || report(ServiceState::Checking), filter, sender).await
             });
             tokio::spawn(async move {
                 while let Some(job) = receiver.recv().await {
                     let status = report(ServiceState::Working);
-                    let _ = job.reply.send(Reply { status, servers: Vec::new(), test: None });
+                    let _ = job.reply.send(Reply::new(status));
                 }
             });
             while !path.exists() {
@@ -110,6 +138,8 @@ mod tests {
                 assert_eq!(first.unwrap().unwrap().status.state, ServiceState::Checking);
                 let second = request(&path, Request::Refresh).await.unwrap().unwrap();
                 assert_eq!(second.status.state, ServiceState::Working);
+                let third = request(&path, Request::UpdateLists).await.unwrap().unwrap();
+                assert!(!third.filter.unwrap().is_on, "kapalı süzgeç durumunu bildirmeli");
             } else {
                 assert!(first.is_err());
             }

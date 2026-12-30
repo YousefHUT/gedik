@@ -2,6 +2,7 @@
 
 use super::files::{SystemFile, system_files};
 use super::{files, paths, requirements};
+use crate::store::SettingsFolder;
 use clap::Args;
 use nix::unistd::{Uid, User};
 use std::fs::Permissions;
@@ -90,10 +91,11 @@ impl Installer {
     /// Kullanıcının düzenleyebildiği ayar dosyalarını yoksa oluşturur.
     fn create_settings(&self, user: &User) -> io::Result<()> {
         std::fs::create_dir_all(self.at(paths::SETTINGS_DIR))?;
-        for path in [paths::EXCLUSIONS, paths::AUTOSTART] {
-            let path = self.at(path);
+        let folder = SettingsFolder::new(self.at(paths::SETTINGS_DIR));
+        let autostart = (self.at(paths::AUTOSTART), "");
+        for (path, content) in folder.files().into_iter().chain([autostart]) {
             if !path.exists() {
-                std::fs::write(&path, "")?;
+                std::fs::write(&path, content)?;
             }
             chown(&path, Some(user.uid.as_raw()), Some(user.gid.as_raw()))?;
         }
@@ -105,7 +107,12 @@ impl Installer {
         for path in files::PATHS.into_iter().chain([paths::PROGRAM]) {
             ignore_missing(std::fs::remove_file(self.at(path)))?;
         }
-        ignore_missing(std::fs::remove_dir_all(self.at(paths::SETTINGS_DIR)))
+        // Önbellek yolu bağlantı da olabilir, klasör de.
+        let _ = std::fs::remove_file(self.at(paths::CACHE_DIR));
+        for folder in [paths::SETTINGS_DIR, paths::CACHE_DIR, paths::PRIVATE_CACHE_DIR] {
+            ignore_missing(std::fs::remove_dir_all(self.at(folder)))?;
+        }
+        Ok(())
     }
 }
 
@@ -153,6 +160,7 @@ fn systemctl(arguments: &[&str]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::SiteGroup;
 
     /// Klasördeki bütün dosyaları sayar.
     fn count_files(folder: &Path) -> usize {
@@ -173,11 +181,13 @@ mod tests {
         let target = Target { user: user.clone(), nft, program: paths::PROGRAM };
         installer.write_files(&target, b"program").unwrap();
         installer.create_settings(&user).unwrap();
-        std::fs::write(installer.at(paths::EXCLUSIONS), "example.com\n").unwrap();
+        let exclusions =
+            SettingsFolder::new(installer.at(paths::SETTINGS_DIR)).sites_path(SiteGroup::Excluded);
+        std::fs::write(&exclusions, "example.com\n").unwrap();
         installer.create_settings(&user).unwrap();
-        let kept = std::fs::read_to_string(installer.at(paths::EXCLUSIONS)).unwrap();
+        let kept = std::fs::read_to_string(&exclusions).unwrap();
         assert_eq!(kept, "example.com\n", "yeniden kurulum listeyi silmemeli");
-        assert_eq!(count_files(root.path()), files::PATHS.len() + 3);
+        assert_eq!(count_files(root.path()), files::PATHS.len() + 7);
 
         let unit = std::fs::read_to_string(installer.at(files::UNIT_PATH)).unwrap();
         assert!(!unit.contains('@') || !unit.contains("@OWNER@") && !unit.contains("@NFT@"));

@@ -2,9 +2,9 @@
 
 use super::dialogs::DesktopDialogs;
 use crate::app::App;
-use crate::tray::{Action, Session, Snapshot, TrayView, icon};
+use crate::tray::{Action, Entry, Session, Snapshot, TrayView, icon, menu};
 use async_trait::async_trait;
-use ksni::menu::{CheckmarkItem, MenuItem, StandardItem};
+use ksni::menu::{CheckmarkItem, MenuItem, StandardItem, Submenu};
 use ksni::{Handle, TrayMethods};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
@@ -79,15 +79,34 @@ impl GedikTray {
         let _ = self.actions.send(action);
     }
 
-    /// Tıklanınca seçimi gönderen menü satırı üretir.
-    fn item(label: &str, enabled: bool, action: Action) -> MenuItem<Self> {
-        StandardItem {
-            label: label.to_owned(),
-            enabled,
-            activate: Box::new(move |tray: &mut Self, _| tray.send(action.clone())),
-            ..Default::default()
+    /// Ortak menü satırını masaüstünün satırına çevirir.
+    fn item(entry: Entry) -> MenuItem<Self> {
+        match entry {
+            Entry::Note(label) => {
+                StandardItem { label, enabled: false, ..Default::default() }.into()
+            }
+            Entry::Item { label, enabled, action } => StandardItem {
+                label,
+                enabled,
+                activate: Box::new(move |tray: &mut Self, _| tray.send(action.clone())),
+                ..Default::default()
+            }
+            .into(),
+            Entry::Check { label, checked, action } => CheckmarkItem {
+                label,
+                checked,
+                activate: Box::new(move |tray: &mut Self, _| tray.send(action.clone())),
+                ..Default::default()
+            }
+            .into(),
+            Entry::Group { label, entries } => Submenu {
+                label,
+                submenu: entries.into_iter().map(Self::item).collect(),
+                ..Default::default()
+            }
+            .into(),
+            Entry::Line => MenuItem::Separator,
         }
-        .into()
     }
 }
 
@@ -133,21 +152,6 @@ impl ksni::Tray for GedikTray {
 
     /// Sağ tık menüsü.
     fn menu(&self) -> Vec<MenuItem<Self>> {
-        let is_on = self.snapshot.report.is_some();
-        vec![
-            Self::item(&self.snapshot.headline(), false, Action::Test),
-            Self::item(if is_on { "Kapat" } else { "Aç" }, true, Action::Toggle),
-            MenuItem::Separator,
-            Self::item("Bağlantıyı test et", is_on, Action::Test),
-            CheckmarkItem {
-                label: "Oturum açılınca başlat".to_owned(),
-                checked: self.snapshot.starts_with_session,
-                activate: Box::new(|tray: &mut Self, _| tray.send(Action::FlipStartWithSession)),
-                ..Default::default()
-            }
-            .into(),
-            MenuItem::Separator,
-            Self::item("Çıkış", true, Action::Quit),
-        ]
+        menu(&self.snapshot).into_iter().map(Self::item).collect()
     }
 }

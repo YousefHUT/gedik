@@ -52,8 +52,7 @@ pub struct RelayContext {
 
 impl Relay {
     /// Yerel adreslerde boş birer kapıda dinlemeye başlar.
-    pub async fn start(context: RelayContext) -> io::Result<Self> {
-        let context = Arc::new(context);
+    pub async fn start(context: Arc<RelayContext>) -> io::Result<Self> {
         let mut tasks = JoinSet::new();
         let v4 = net::listen(LISTEN_V4.into()).await?;
         let port_v4 = v4.local_addr()?.port();

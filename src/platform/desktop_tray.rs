@@ -2,16 +2,19 @@
 
 use crate::app::App;
 use crate::platform;
-use crate::tray::{Action, Session, Snapshot, TrayView, icon};
+use crate::tray::{Action, Entry, Session, Snapshot, TrayView, icon, menu};
 use async_trait::async_trait;
+use std::collections::HashMap;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::{self, UnboundedSender};
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{
+    CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
+};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 /// Simgenin piksel boyu; sistem gerektiğinde küçültür.
@@ -104,51 +107,33 @@ impl TrayView for ProxyView {
     }
 }
 
+/// Menü satırlarının işleri; satırın kimliğiyle bulunur.
+type Actions = HashMap<MenuId, Action>;
+
 /// Bildirim alanındaki simge ve menüsü.
 struct DesktopTray {
     /// Simge.
     icon: TrayIcon,
     /// Durum satırı.
     headline: MenuItem,
-    /// Aç/kapat satırı.
-    toggle: MenuItem,
-    /// Bağlantı denemesi satırı.
-    test: MenuItem,
-    /// Oturumla birlikte açılma satırı.
-    autostart: CheckMenuItem,
+    /// Gösterilen menünün satırları.
+    entries: Vec<Entry>,
+    /// Gösterilen menünün işleri.
+    actions: Arc<Mutex<Actions>>,
     /// En son gösterilen bilgi.
     shown: Option<Snapshot>,
 }
 
 impl DesktopTray {
-    /// Simgeyi ve menüyü kurar, seçimleri kanala bağlar.
-    fn new(actions: UnboundedSender<Action>) -> Result<Self, Box<dyn std::error::Error>> {
-        let headline = MenuItem::new("Gedik", false, None);
-        let toggle = MenuItem::new("Aç", true, None);
-        let test = MenuItem::new("Bağlantıyı test et", false, None);
-        let autostart = CheckMenuItem::new("Oturum açılınca başlat", true, false, None);
-        let quit = MenuItem::new("Çıkış", true, None);
-        let menu = Menu::with_items(&[
-            &headline,
-            &toggle,
-            &PredefinedMenuItem::separator(),
-            &test,
-            &autostart,
-            &PredefinedMenuItem::separator(),
-            &quit,
-        ])?;
-        let ids = [&toggle, &test, &quit].map(|item| item.id().clone());
-        let autostart_id = autostart.id().clone();
-        let menu_actions = actions.clone();
+    /// Simgeyi kurar, seçimleri kanala bağlar; menü ilk bilgiyle birlikte gelir.
+    fn new(sender: UnboundedSender<Action>) -> Result<Self, Box<dyn std::error::Error>> {
+        let actions = Arc::new(Mutex::new(Actions::new()));
+        let (menu_actions, menu_sender) = (actions.clone(), sender.clone());
         MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
-            let action = match ids.iter().position(|id| *id == event.id) {
-                Some(0) => Action::Toggle,
-                Some(1) => Action::Test,
-                Some(_) => Action::Quit,
-                None if event.id == autostart_id => Action::FlipStartWithSession,
-                None => return,
-            };
-            let _ = menu_actions.send(action);
+            let action = menu_actions.lock().expect("kilit bozulmaz").get(&event.id).cloned();
+            if let Some(action) = action {
+                let _ = menu_sender.send(action);
+            }
         })));
         TrayIconEvent::set_event_handler(Some(move |event| {
             if let TrayIconEvent::Click {
@@ -157,35 +142,77 @@ impl DesktopTray {
                 ..
             } = event
             {
-                let _ = actions.send(Action::Toggle);
+                let _ = sender.send(Action::Toggle);
             }
         }));
         let icon = TrayIconBuilder::new()
-            .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
             .with_tooltip("Gedik")
             .with_icon(draw(icon::Look::Closed)?)
             .build()?;
-        Ok(Self { icon, headline, toggle, test, autostart, shown: None })
+        let headline = MenuItem::new("Gedik", false, None);
+        Ok(Self { icon, headline, entries: Vec::new(), actions, shown: None })
     }
 
     /// Simgeyi ve menüyü yeni bilgiye göre değiştirir.
     fn show(&mut self, snapshot: Snapshot) {
-        if self.shown == Some(snapshot) {
+        if self.shown.as_ref() == Some(&snapshot) {
             return;
         }
         let headline = snapshot.headline();
-        let is_on = snapshot.report.is_some();
         self.headline.set_text(&headline);
-        self.toggle.set_text(if is_on { "Kapat" } else { "Aç" });
-        self.test.set_enabled(is_on);
-        self.autostart.set_checked(snapshot.starts_with_session);
+        // Durum satırı dışında değişiklik yoksa açık olan menü yerinde kalır.
+        let entries = menu(&snapshot).split_off(1);
+        if self.entries != entries {
+            if let Err(error) = self.rebuild(&entries) {
+                eprintln!("menü kurulamadı: {error}");
+            }
+            self.entries = entries;
+        }
         let _ = self.icon.set_tooltip(Some(format!("Gedik · {headline}")));
         if let Ok(icon) = draw(snapshot.look()) {
             let _ = self.icon.set_icon(Some(icon));
         }
         self.shown = Some(snapshot);
     }
+
+    /// Menüyü baştan kurar.
+    fn rebuild(&self, entries: &[Entry]) -> tray_icon::menu::Result<()> {
+        let mut actions = Actions::new();
+        let menu = Menu::new();
+        menu.append(&self.headline)?;
+        for entry in entries {
+            menu.append(build(entry, &mut actions)?.as_ref())?;
+        }
+        *self.actions.lock().expect("kilit bozulmaz") = actions;
+        self.icon.set_menu(Some(Box::new(menu)));
+        Ok(())
+    }
+}
+
+/// Ortak menü satırını sistemin satırına çevirir ve işini kaydeder.
+fn build(entry: &Entry, actions: &mut Actions) -> tray_icon::menu::Result<Box<dyn IsMenuItem>> {
+    Ok(match entry {
+        Entry::Note(label) => Box::new(MenuItem::new(label, false, None)),
+        Entry::Item { label, enabled, action } => {
+            let item = MenuItem::new(label, *enabled, None);
+            actions.insert(item.id().clone(), action.clone());
+            Box::new(item)
+        }
+        Entry::Check { label, checked, action } => {
+            let item = CheckMenuItem::new(label, true, *checked, None);
+            actions.insert(item.id().clone(), action.clone());
+            Box::new(item)
+        }
+        Entry::Group { label, entries } => {
+            let group = Submenu::new(label, true);
+            for entry in entries {
+                group.append(build(entry, actions)?.as_ref())?;
+            }
+            Box::new(group)
+        }
+        Entry::Line => Box::new(PredefinedMenuItem::separator()),
+    })
 }
 
 /// Simgeyi masaüstünün istediği biçimde çizer.

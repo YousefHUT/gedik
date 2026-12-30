@@ -1,39 +1,24 @@
 //! HTTPS üzerinden DNS (RFC 8484).
 
 use super::Resolver;
-use crate::domain::ServerReport;
+use crate::dns::message::{self, TYPE_A, TYPE_AAAA};
+use crate::domain::{DnsAddress, DnsChoice, ServerReport};
 use crate::net;
 use async_trait::async_trait;
 use bytes::Bytes;
 use h2::client::SendRequest;
 use http::header::{ACCEPT, CONTENT_TYPE};
 use std::io;
-use std::net::SocketAddr;
-use std::sync::Arc;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use tokio::sync::Mutex;
 use tokio::task::JoinSet;
 use tokio::time::{sleep, timeout};
 use tokio_rustls::TlsConnector;
+use tokio_rustls::rustls::pki_types::ServerName;
 use tokio_rustls::rustls::{CertificateError, Error as TlsError, RootCertStore};
-
-/// Şifreli DNS sunucuları: Cloudflare, Google, Quad9, AdGuard (filtresiz), DNS.SB ve OpenDNS.
-///
-/// Bir ağ bazılarını kapatmış olabilir; bu yüzden farklı şirketlerin sunucuları sıralanır.
-const DOH_SERVERS: [([u8; 4], u16); 6] = [
-    ([1, 1, 1, 1], 443),
-    ([8, 8, 8, 8], 443),
-    ([9, 9, 9, 9], 443),
-    ([94, 140, 14, 140], 443),
-    ([185, 222, 222, 222], 443),
-    ([208, 67, 222, 222], 443),
-];
-
-/// Genel şifreli DNS sunucularını deneme sırasıyla verir.
-pub fn public_servers() -> Vec<SocketAddr> {
-    DOH_SERVERS.map(SocketAddr::from).to_vec()
-}
 
 /// Tek sunucudan cevap için tanınan süre.
 const QUERY_TIMEOUT: Duration = Duration::from_secs(4);
@@ -47,7 +32,9 @@ const MESSAGE_LEN: std::ops::RangeInclusive<usize> = 12..=65_535;
 /// Bir sunucu ve ona açık bağlantı.
 struct Server {
     /// Sunucunun adresi.
-    address: SocketAddr,
+    address: DnsAddress,
+    /// Adıyla verilen sunucunun yerini bulmak için sorulan hazır sunucular.
+    guides: Vec<SocketAddr>,
     /// Sertifikaları doğrulayan TLS bağlayıcısı.
     connector: TlsConnector,
     /// Bütün soruların paylaştığı HTTP/2 bağlantısı.
@@ -71,11 +58,11 @@ impl Server {
     /// Soruyu gönderir; eski bağlantı kopmuşsa bir kez yeniden bağlanır.
     async fn ask(&self, query: &Bytes) -> io::Result<Vec<u8>> {
         let (connection, reused) = self.connection().await?;
-        match post(connection, self.address, query.clone()).await {
+        match post(connection, &self.address, query.clone()).await {
             Err(_) if reused => {
                 *self.connection.lock().await = None;
                 let (connection, _) = self.connection().await?;
-                post(connection, self.address, query.clone()).await
+                post(connection, &self.address, query.clone()).await
             }
             result => result,
         }
@@ -87,38 +74,78 @@ impl Server {
         if let Some(connection) = slot.as_ref() {
             return Ok((connection.clone(), true));
         }
-        let tcp = net::connect(self.address).await?;
+        let name = ServerName::try_from(self.address.host.clone()).map_err(io::Error::other)?;
+        let tcp = net::connect(SocketAddr::new(self.locate().await?, self.address.port)).await?;
         tcp.set_nodelay(true)?;
-        let tls = self.connector.connect(self.address.ip().into(), tcp).await?;
+        let tls = self.connector.connect(name, tcp).await?;
         let (sender, driver) = h2::client::handshake(tls).await.map_err(io::Error::other)?;
         tokio::spawn(driver);
         *slot = Some(sender.clone());
         Ok((sender, false))
     }
+
+    /// Sunucunun IP adresini verir; sunucu adıyla yazılmışsa adresi hazır sunuculara sorar.
+    async fn locate(&self) -> io::Result<IpAddr> {
+        if let Ok(address) = self.address.host.parse() {
+            return Ok(address);
+        }
+        let guides = DohResolver::with_connector(self.guides.clone(), self.connector.clone());
+        for kind in [TYPE_A, TYPE_AAAA] {
+            let reply = guides.exchange(&message::build_query(&self.address.host, kind)).await?;
+            if let Some(address) = message::addresses(&reply).first() {
+                return Ok(*address);
+            }
+        }
+        Err(io::Error::new(io::ErrorKind::NotFound, "DNS sunucusunun adresi bulunamadı"))
+    }
 }
 
 /// Birkaç sunucuyu kısa aralıklarla devreye sokan şifreli DNS istemcisi.
 pub struct DohResolver {
+    /// Sertifikaları doğrulayan TLS bağlayıcısı.
+    connector: TlsConnector,
     /// Denenecek sunucular.
-    servers: Vec<Arc<Server>>,
+    servers: RwLock<Vec<Arc<Server>>>,
     /// En son cevap veren sunucunun sırası.
     preferred: AtomicUsize,
 }
 
 impl DohResolver {
     /// Verilen sunucular ve kök sertifikalarla istemci kurar.
-    pub fn new(addresses: Vec<SocketAddr>, roots: RootCertStore) -> Self {
+    pub fn new(automatic: Vec<SocketAddr>, roots: RootCertStore) -> Self {
         let mut config = net::tls_config(roots);
         config.alpn_protocols = vec![b"h2".to_vec()];
-        let connector = TlsConnector::from(Arc::new(config));
-        let servers = addresses
-            .into_iter()
-            .map(|address| {
-                let connector = connector.clone();
-                Arc::new(Server { address, connector, connection: Mutex::default() })
+        Self::with_connector(automatic, TlsConnector::from(Arc::new(config)))
+    }
+
+    /// Hazır bir TLS bağlayıcısıyla istemci kurar.
+    fn with_connector(automatic: Vec<SocketAddr>, connector: TlsConnector) -> Self {
+        let preferred = AtomicUsize::new(0);
+        let resolver = Self { connector, servers: RwLock::default(), preferred };
+        resolver.choose(&DnsChoice::Auto, &automatic);
+        resolver
+    }
+
+    /// Soruların gideceği sunucuyu değiştirir; eski bağlantılar bırakılır.
+    ///
+    /// `automatic`, otomatik seçimde denenecek sunucuların sırasıdır.
+    pub fn choose(&self, choice: &DnsChoice, automatic: &[SocketAddr]) {
+        let server = |address| {
+            Arc::new(Server {
+                address,
+                guides: automatic.to_vec(),
+                connector: self.connector.clone(),
+                connection: Mutex::default(),
             })
-            .collect();
-        Self { servers, preferred: AtomicUsize::new(0) }
+        };
+        let servers = choice.servers(automatic).into_iter().map(server).collect();
+        *self.servers.write().expect("kilit bozulmaz") = servers;
+        self.preferred.store(0, Ordering::Relaxed);
+    }
+
+    /// Şu an kullanılan sunucular.
+    fn servers(&self) -> Vec<Arc<Server>> {
+        self.servers.read().expect("kilit bozulmaz").clone()
     }
 }
 
@@ -129,14 +156,15 @@ impl Resolver for DohResolver {
         let id = query.get(..2).ok_or(io::ErrorKind::InvalidInput)?;
         let anonymous = Bytes::from([&[0, 0], &query[2..]].concat());
         let first = self.preferred.load(Ordering::Relaxed);
-        let count = self.servers.len();
+        let servers = self.servers();
+        let count = servers.len();
         let mut waiting = (0..count).map(|offset| (first + offset) % count);
         let mut running = JoinSet::new();
         let mut last_error = io::Error::from(io::ErrorKind::NotFound);
         // Her turda bir sunucu daha eklenir: önceki hata verince ya da gecikince.
         loop {
             if let Some(index) = waiting.next() {
-                let (server, query) = (self.servers[index].clone(), anonymous.clone());
+                let (server, query) = (servers[index].clone(), anonymous.clone());
                 running.spawn(async move { (index, server.answer(query).await) });
             }
             tokio::select! {
@@ -157,9 +185,10 @@ impl Resolver for DohResolver {
         }
     }
 
-    /// Her sunucunun açık bağlantısını kapatır.
+    /// Her sunucunun açık bağlantısını kapatır ve sıranın başına döner.
     async fn reset(&self) {
-        for server in &self.servers {
+        self.preferred.store(0, Ordering::Relaxed);
+        for server in self.servers() {
             // Bağlantı şu an kuruluyorsa zaten yeni ağdadır ya da süresi dolunca bırakılır.
             if let Ok(mut slot) = server.connection.try_lock() {
                 *slot = None;
@@ -170,11 +199,11 @@ impl Resolver for DohResolver {
     /// Bütün sunuculara aynı anda sorar ve her birinin sorununu bildirir.
     async fn diagnose(&self, query: &[u8]) -> Vec<ServerReport> {
         let mut running = JoinSet::new();
-        for (index, server) in self.servers.iter().cloned().enumerate() {
+        for (index, server) in self.servers().into_iter().enumerate() {
             let query = Bytes::copy_from_slice(query);
             running.spawn(async move {
                 let problem = server.answer(query).await.err().map(|error| describe(&error));
-                (index, ServerReport { address: server.address.ip().to_string(), problem })
+                (index, ServerReport { address: server.address.host.clone(), problem })
             });
         }
         let mut reports = running.join_all().await;
@@ -214,10 +243,10 @@ fn describe(error: &io::Error) -> String {
 /// Soruyu HTTP isteği olarak gönderir ve DNS cevabını okur.
 async fn post(
     connection: SendRequest<Bytes>,
-    server: SocketAddr,
+    server: &DnsAddress,
     query: Bytes,
 ) -> io::Result<Vec<u8>> {
-    let request = http::Request::post(format!("https://{server}/dns-query"))
+    let request = http::Request::post(server.to_string())
         .header(CONTENT_TYPE, MESSAGE_TYPE)
         .header(ACCEPT, MESSAGE_TYPE)
         .body(())

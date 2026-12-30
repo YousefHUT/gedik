@@ -29,7 +29,8 @@ pub struct ServiceArguments {
 /// Servisi kapanma sinyaline kadar çalıştırır.
 pub fn run_service(arguments: ServiceArguments) -> io::Result<()> {
     let mut config = DaemonConfig::new(
-        paths::exclusions(),
+        paths::settings(),
+        paths::cache(),
         paths::endpoint(),
         Arc::new(NftRedirector::new(arguments.nft)),
         Box::new(|| {

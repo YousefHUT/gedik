@@ -2,6 +2,7 @@
 
 use super::paths;
 use super::service::{self, NAME};
+use crate::store::SettingsFolder;
 use clap::Args;
 use std::ffi::OsString;
 use std::io;
@@ -112,9 +113,10 @@ fn prepare_settings(owner: &str) -> io::Result<()> {
     let mut arguments = vec![text(&folder), "/inheritance:r".into(), "/grant:r".into()];
     arguments.extend(grants.map(OsString::from));
     run("icacls", &arguments)?;
-    for path in [paths::exclusions(), paths::autostart()] {
+    let autostart = (paths::autostart(), "");
+    for (path, content) in SettingsFolder::new(folder).files().into_iter().chain([autostart]) {
         if !path.exists() {
-            std::fs::write(path, "")?;
+            std::fs::write(path, content)?;
         }
     }
     Ok(())

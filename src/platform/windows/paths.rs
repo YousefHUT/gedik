@@ -18,9 +18,9 @@ pub fn settings() -> PathBuf {
     folder("ProgramData", r"C:\ProgramData")
 }
 
-/// Dokunulmayan sitelerin listesi.
-pub fn exclusions() -> PathBuf {
-    settings().join("exclusions.txt")
+/// İndirilen listelerin klasörü.
+pub fn cache() -> PathBuf {
+    settings().join("cache")
 }
 
 /// Oturumla birlikte açılma ayarı.

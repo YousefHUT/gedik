@@ -6,7 +6,7 @@ use crate::domain::ServerReport;
 use async_trait::async_trait;
 use std::io;
 
-pub use doh::{DohResolver, public_servers};
+pub use doh::DohResolver;
 
 /// Ham DNS sorgusunu güvenilir bir sunucuya soran bileşen.
 #[async_trait]

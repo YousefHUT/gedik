@@ -9,8 +9,12 @@ license = "MIT"
 [dependencies]
 async-trait = "0.1"
 bytes = "1.12.2"
+flate2 = "1.2"
 h2 = "0.4.21"
 http = "1.6.0"
+http-body-util = "0.1.5"
+hyper = { version = "1.13", features = ["client", "http1"] }
+hyper-util = { version = "0.1.23", features = ["tokio"] }
 idna = "1"
 psl = "2"
 serde = { version = "1", features = ["derive"] }

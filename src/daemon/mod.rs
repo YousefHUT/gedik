@@ -29,7 +29,7 @@ pub async fn run(config: DaemonConfig, shutdown: impl Future<Output = ()>) -> io
     let (engine, on_ready) = Engine::start(config).await?;
     let redirector = engine.redirector();
     let (sender, receiver) = mpsc::channel(8);
-    let control = control::serve(&endpoint, owner, engine.reporter(), sender);
+    let control = control::serve(&endpoint, owner, engine.reporter(), engine.filter(), sender);
     let result = tokio::select! {
         // Kontrol kanalı, servis hazır olduğunu bildirmeden önce açılmalı.
         biased;
@@ -57,16 +57,17 @@ async fn supervise(
         }
         tokio::select! {
             Some(Job { request, reply }) = jobs.recv() => {
-                engine.reload_exclusions();
+                engine.reload_settings();
                 next_check = Instant::now() + interval_for(engine.check().await);
                 let test = match request {
                     Request::Test(host) => Some(engine.test(host).await),
-                    Request::Status | Request::Refresh => None,
+                    _ => None,
                 };
                 let _ = reply.send(engine.reply(test).await);
             }
             () = sleep(NETWORK_POLL) => {
-                if engine.follow_network().await? {
+                let has_new_settings = engine.reload_settings();
+                if engine.follow_network().await? || has_new_settings {
                     next_check = Instant::now();
                 }
             }

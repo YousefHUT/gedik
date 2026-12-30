@@ -2,7 +2,7 @@
 
 use super::pool::{AddressPool, Site};
 use crate::dns::message::{self, TYPE_A, TYPE_AAAA, TYPE_HTTPS};
-use crate::dns::{SecureLookup, forward_udp};
+use crate::dns::{Responder, SecureLookup, forward_udp};
 use crate::net;
 use crate::relay::{DialError, StrategyMemory, dial};
 use crate::strategy::{DIRECT, SplitStrategy};
@@ -33,6 +33,8 @@ enum Route {
 
 /// DNS sorularını cevaplayan ve siteleri ilk görüşte deneyen bileşen.
 pub struct Guide {
+    /// Sorulara verilen ilk cevap: süzgeç, sonra şifreli DNS.
+    responder: Responder,
     /// Şifreli DNS.
     lookup: Arc<SecureLookup>,
     /// Paketi bölünen alan adları.
@@ -52,11 +54,13 @@ pub struct Guide {
 impl Guide {
     /// Bileşeni bağımlılıklarıyla kurar.
     pub fn new(
+        responder: Responder,
         lookup: Arc<SecureLookup>,
         memory: Arc<StrategyMemory>,
         strategies: Vec<Arc<dyn SplitStrategy>>,
     ) -> Self {
         Self {
+            responder,
             lookup,
             memory,
             strategies,
@@ -82,9 +86,13 @@ impl Guide {
     /// DNS sorusunu cevaplar; hiçbir sunucuya ulaşılamazsa `None` döner.
     pub async fn answer(&self, query: &[u8]) -> Option<Vec<u8>> {
         let question = message::parse_question(query)?;
-        let Some(reply) = self.lookup.answer(query).await else {
+        let Some(reply) = self.responder.answer(query).await else {
             return self.ask_network(query).await;
         };
+        // Süzülen adın boş adresi olduğu gibi verilir, siteye bağlanılmaz.
+        if message::addresses(&reply).iter().any(IpAddr::is_unspecified) {
+            return Some(reply);
+        }
         if ![TYPE_A, TYPE_AAAA, TYPE_HTTPS].contains(&question.kind) {
             return Some(reply);
         }

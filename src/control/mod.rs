@@ -5,6 +5,7 @@ mod server;
 mod service;
 
 use crate::domain::{ServerReport, SiteTest, StatusReport};
+use crate::filter::{FilterReport, QueryEntry};
 use serde::{Deserialize, Serialize};
 
 pub use client::request;
@@ -16,10 +17,16 @@ pub use service::ServiceController;
 pub enum Request {
     /// Son bilinen durumu ister.
     Status,
-    /// Dokunulmayan siteleri yeniden okutur ve şifreli DNS'i denetir.
+    /// Ayarları yeniden okutur ve şifreli DNS'i denetir.
     Refresh,
     /// Verilen siteye bağlanmayı denetir.
     Test(String),
+    /// Reklam süzgecinin durumunu ister.
+    Filter,
+    /// Reklam listelerini hemen günceller.
+    UpdateLists,
+    /// Son sorulan adları ister.
+    Queries,
 }
 
 /// Servisin cevabı.
@@ -32,6 +39,19 @@ pub struct Reply {
     pub servers: Vec<ServerReport>,
     /// Site denemesi istendiyse sonucu.
     pub test: Option<SiteTest>,
+    /// Süzgeç sorulduysa veya listeler güncellendiyse durumu.
+    #[serde(default)]
+    pub filter: Option<FilterReport>,
+    /// Sorulduysa kayıttaki sorular, yeniden eskiye.
+    #[serde(default)]
+    pub queries: Vec<QueryEntry>,
+}
+
+impl Reply {
+    /// Yalnızca durum taşıyan cevap.
+    pub fn new(status: StatusReport) -> Self {
+        Self { status, servers: Vec::new(), test: None, filter: None, queries: Vec::new() }
+    }
 }
 
 /// Servis mesajlarının testleri.

@@ -3,6 +3,7 @@
 #![cfg(target_os = "android")]
 
 mod service;
+mod settings;
 
 use jni::errors::{Error, ThrowRuntimeExAndDefault};
 use jni::objects::{JClass, JString};
@@ -17,12 +18,16 @@ pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_start<'a>(
     _: JClass<'a>,
     descriptor: jint,
     dns: JString<'a>,
+    settings: JString<'a>,
+    cache: JString<'a>,
 ) {
     // SAFETY: Uygulama arayüzü `detachFd` ile bırakır; numaranın tek sahibi artık burasıdır.
     let tunnel = unsafe { OwnedFd::from_raw_fd(descriptor) };
     env.with_env(|env: &mut Env| -> Result<(), Error> {
         let dns = dns.try_to_string(env)?;
-        service::start(tunnel, &dns).map_err(|error| Error::ParseFailed(error.to_string()))
+        let (settings, cache) = (settings.try_to_string(env)?, cache.try_to_string(env)?);
+        service::start(tunnel, &dns, settings.into(), cache.into())
+            .map_err(|error| Error::ParseFailed(error.to_string()))
     })
     .resolve::<ThrowRuntimeExAndDefault>();
 }
@@ -65,4 +70,72 @@ pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_test<'a>(
         env.new_string(service::test(&site))
     })
     .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Ayarın metin hâlini verir; ayar okunamazsa boş metin döner.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_read<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    folder: JString<'a>,
+    key: JString<'a>,
+) -> JString<'a> {
+    env.with_env(|env: &mut Env| -> Result<_, Error> {
+        let (folder, key) = (folder.try_to_string(env)?, key.try_to_string(env)?);
+        env.new_string(settings::read(&folder, &key).unwrap_or_default())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Ayarı denetleyip kaydeder ve çalışan çekirdeğe okutur; sorun varsa açıklamasını, yoksa boş metin döner.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_write<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    folder: JString<'a>,
+    key: JString<'a>,
+    value: JString<'a>,
+) -> JString<'a> {
+    env.with_env(|env: &mut Env| -> Result<_, Error> {
+        let (folder, key) = (folder.try_to_string(env)?, key.try_to_string(env)?);
+        let problem = match settings::write(&folder, &key, &value.try_to_string(env)?) {
+            Ok(()) => {
+                service::reload();
+                String::new()
+            }
+            Err(error) => error.to_string(),
+        };
+        env.new_string(problem)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Reklam süzgecinin durumunu anlatan metni verir.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_filterStatus<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+) -> JString<'a> {
+    env.with_env(|env: &mut Env| -> Result<_, Error> { env.new_string(service::filter_status()) })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Reklam listelerini günceller ve sonucu anlatan metni verir; uzun sürebilir.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_updateLists<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+) -> JString<'a> {
+    env.with_env(|env: &mut Env| -> Result<_, Error> { env.new_string(service::update_lists()) })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Kayıttaki soruları satır satır verir.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_tr_com_yousefhut_gedik_Core_queries<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+) -> JString<'a> {
+    env.with_env(|env: &mut Env| -> Result<_, Error> { env.new_string(service::queries()) })
+        .resolve::<ThrowRuntimeExAndDefault>()
 }

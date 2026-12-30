@@ -1,6 +1,6 @@
 //! Tek bir DNS sunucusunun yerine geçen yerel dinleyici.
 
-use super::{SecureLookup, message};
+use super::{Responder, message};
 use crate::net;
 use crate::platform::sockets::{LISTEN_V4, LISTEN_V6};
 use std::io;
@@ -33,13 +33,13 @@ pub struct Forwarder {
 
 impl Forwarder {
     /// Aynı yerel kapıda UDP ve TCP dinlemeye başlar.
-    pub async fn start(upstream: SocketAddr, lookup: Arc<SecureLookup>) -> io::Result<Self> {
+    pub async fn start(upstream: SocketAddr, responder: Responder) -> io::Result<Self> {
         let local: IpAddr = if upstream.is_ipv4() { LISTEN_V4.into() } else { LISTEN_V6.into() };
         let (udp, tcp) = bind_pair(local).await?;
         let port = udp.local_addr()?.port();
         let mut tasks = JoinSet::new();
-        tasks.spawn(serve_udp(Arc::new(udp), upstream, lookup.clone()));
-        tasks.spawn(serve_tcp(tcp, upstream, lookup));
+        tasks.spawn(serve_udp(Arc::new(udp), upstream, responder.clone()));
+        tasks.spawn(serve_tcp(tcp, upstream, responder));
         Ok(Self { upstream, port, _tasks: tasks })
     }
 
@@ -65,7 +65,7 @@ async fn bind_pair(local: IpAddr) -> io::Result<(UdpSocket, TcpListener)> {
 }
 
 /// UDP sorularını eşzamanlı cevaplar.
-async fn serve_udp(socket: Arc<UdpSocket>, upstream: SocketAddr, lookup: Arc<SecureLookup>) {
+async fn serve_udp(socket: Arc<UdpSocket>, upstream: SocketAddr, responder: Responder) {
     let mut buffer = vec![0; MAX_MESSAGE_LEN];
     let mut tasks = JoinSet::new();
     loop {
@@ -74,9 +74,10 @@ async fn serve_udp(socket: Arc<UdpSocket>, upstream: SocketAddr, lookup: Arc<Sec
             sleep(RETRY_PAUSE).await;
             continue;
         };
-        let (query, socket, lookup) = (buffer[..len].to_vec(), socket.clone(), lookup.clone());
+        let (query, socket, responder) =
+            (buffer[..len].to_vec(), socket.clone(), responder.clone());
         tasks.spawn(async move {
-            let reply = match lookup.answer(&query).await {
+            let reply = match responder.answer(&query).await {
                 Some(reply) => Ok(message::fit_for_udp(&query, reply)),
                 None => forward_udp(upstream, &query).await,
             };
@@ -98,15 +99,15 @@ pub async fn forward_udp(upstream: SocketAddr, query: &[u8]) -> io::Result<Vec<u
 }
 
 /// TCP bağlantılarını eşzamanlı karşılar.
-async fn serve_tcp(listener: TcpListener, upstream: SocketAddr, lookup: Arc<SecureLookup>) {
+async fn serve_tcp(listener: TcpListener, upstream: SocketAddr, responder: Responder) {
     let mut tasks = JoinSet::new();
     loop {
         while tasks.try_join_next().is_some() {}
         match listener.accept().await {
             Ok((client, _)) => {
-                let lookup = lookup.clone();
+                let responder = responder.clone();
                 tasks.spawn(async move {
-                    let _ = serve_tcp_client(client, upstream, &lookup).await;
+                    let _ = serve_tcp_client(client, upstream, &responder).await;
                 });
             }
             Err(_) => sleep(RETRY_PAUSE).await,
@@ -118,12 +119,12 @@ async fn serve_tcp(listener: TcpListener, upstream: SocketAddr, lookup: Arc<Secu
 async fn serve_tcp_client(
     mut client: TcpStream,
     upstream: SocketAddr,
-    lookup: &SecureLookup,
+    responder: &Responder,
 ) -> io::Result<()> {
     let mut server = None;
     loop {
         let query = timeout(IDLE_TIMEOUT, read_framed(&mut client)).await??;
-        let reply = match lookup.answer(&query).await {
+        let reply = match responder.answer(&query).await {
             Some(reply) => reply,
             None => {
                 let server = match &mut server {

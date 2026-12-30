@@ -8,6 +8,7 @@ use gedik::dns::message::{TYPE_A, TYPE_AAAA};
 use gedik::domain::SiteTest;
 use gedik::mobile::{DNS_ADDRESS, Mobile, MobileConfig, SPECIAL_PREFIX, TunDevice};
 use gedik::net;
+use gedik::store::{Settings, SettingsFolder};
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::{AsFd, OwnedFd};
 use std::process::Command;
@@ -48,8 +49,14 @@ fn interface_bytes() -> u64 {
 /// Olağan sitelerin Gedik'e uğramadığını, açılmayanların Gedik'le açıldığını denetler.
 async fn scenario(roots: RootCertStore) {
     let connector = TlsConnector::from(Arc::new(net::tls_config(roots.clone())));
-    let mobile =
-        Mobile::new(MobileConfig { doh_servers: vec![SECURE_DNS.parse().unwrap()], roots });
+    let dir = tempfile::tempdir().unwrap();
+    let folder = SettingsFolder::new(dir.path().into());
+    let mobile = Mobile::new(MobileConfig {
+        settings: dir.path().into(),
+        cache: dir.path().join("cache"),
+        doh_servers: Some(vec![SECURE_DNS.parse().unwrap()]),
+        roots,
+    });
     let device = TunDevice::new(open_interface()).unwrap();
     let service = mobile.clone();
     tokio::spawn(async move { service.serve(device).await });
@@ -96,6 +103,16 @@ async fn scenario(roots: RootCertStore) {
     println!("-- site denemesi");
     assert_eq!(mobile.test("plain.com".into()).await, SiteTest::Direct);
     assert!(matches!(mobile.test("picked.com".into()).await, SiteTest::Split(_)));
+
+    println!("-- reklam süzgeci");
+    folder.save_lists_text("https://lists.com/list.txt").unwrap();
+    folder.save(&Settings { filter: true, record_queries: true, ..Settings::default() }).unwrap();
+    mobile.reload().await;
+    mobile.filter().update().await.unwrap();
+    assert_eq!(ask("ads.com", TYPE_A).await, ["0.0.0.0".parse::<IpAddr>().unwrap()]);
+    assert_eq!(ask("plain.com", TYPE_A).await, [SITE_V4.parse::<IpAddr>().unwrap()]);
+    assert_eq!(mobile.filter().report().blocked, 1);
+    assert_eq!(mobile.filter().queries().len(), 2);
 
     println!("-- sahipsiz özel adres ve ağ değişimi");
     let unknown = Ipv4Addr::new(198, 18, 200, 200).to_string();

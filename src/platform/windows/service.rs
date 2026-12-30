@@ -80,7 +80,8 @@ fn serve() -> io::Result<()> {
     report(ServiceState::StartPending, 0);
 
     let mut config = DaemonConfig::new(
-        paths::exclusions(),
+        paths::settings(),
+        paths::cache(),
         paths::endpoint(),
         Arc::new(DivertRedirector::default()),
         Box::new(read_network),
